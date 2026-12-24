@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {cpSync,copyFileSync,writeFileSync,readFileSync} from 'node:fs'
 import {icon} from './icons.js'
@@ -15,9 +16,12 @@ const home=readFileSync('scanner/index.html','utf8').replace('<!-- hosted-option
 writeFileSync('dist/scan/index.html',home)
 const worker=readFileSync('scanner/sw.js','utf8').replace("const assets=[",
   "const assets=['play.html','play.js','layout.js','app.js','style.css',")
-writeFileSync('dist/scan/sw.js',worker)
 copyFileSync('node_modules/jsqr/dist/jsQR.js','dist/scan/jsQR.js')
 copyFileSync('node_modules/jsqr/LICENSE','dist/scan/jsQR-LICENSE.txt')
 for(const n of [192,512])writeFileSync('dist/scan/icon-'+n+'.png',icon(n))
+const revision=createHash('sha256').update(worker)
+for(const file of ['index.html','scan.js','target.js','jsQR.js','manifest.webmanifest','icon-192.png','icon-512.png',
+  'play.html','play.js','layout.js','app.js','style.css'])revision.update(readFileSync('dist/scan/'+file))
+writeFileSync('dist/scan/sw.js',worker.replace('local-v3',revision.digest('hex').slice(0,16)))
 console.log('Serve dist/scan on your HTTPS domain as a standalone static site.')
 if(process.platform==='darwin')execFileSync('ditto',['-c','-k','--norsrc','--noextattr','dist/scan','dist/Relaypad-scanner.zip'])

@@ -31,7 +31,7 @@ try{
   else console.warn('Local build only. Supply NODE_LICENSE for this runtime before distributing.')
   writeFileSync(join(res,'runtime.txt'),'Node '+version+' · '+arch+'\nhttps://github.com/nodejs/node/blob/v'+version+'/LICENSE\n')
   copyFileSync(runtime,join(bin,'node'))
-  for(const file of ['server.js','dsu.js','icons.js','keyboard.js','lobby.js','report.js','package.json','public','scanner'])
+  for(const file of ['server.js','network.js','dsu.js','icons.js','keyboard.js','lobby.js','report.js','package.json','public','scanner'])
     cpSync(file,join(root,file),{recursive:true})
   for(const pkg of ['qrcode-terminal','jsqr','ws'])
     cpSync('node_modules/'+pkg,join(root,'node_modules',pkg),{recursive:true})

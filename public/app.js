@@ -16,6 +16,55 @@ function manager(){
     '<g><rect class="key" x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" rx="'+(i>=8&&i<12||i===18||i===19?40:10)+'"/><text x="'+x+'" y="'+(y+4)+'">'+label+'</text>'+
     (i===18||i===19?'<circle cx="'+x+'" cy="'+y+'" r="23" fill="#575568"/>':'')+'</g>').join('')
   let token,pending=false,slot=0
+  const interfaces=$('#interface'),offline=$('#offline'),apply=$('#applyNetwork')
+  let networkKey='',edited=false,busy=false,lastMode
+  function editNetwork(){
+    edited=true
+    apply.disabled=busy
+    $('#networkResult').textContent='Applying a different network or mode will disconnect all players.'
+  }
+  interfaces.onchange=offline.onchange=editNetwork
+  async function changeNetwork(refresh){
+    if(busy)return
+    busy=true
+    apply.disabled=true
+    const path=refresh?'refresh':(offline.checked?'offline/':'standard/')+interfaces.value
+    try{
+      const r=await fetch('/network/'+path,{method:'POST'})
+      if(!r.ok)throw Error()
+      $('#networkResult').textContent=refresh?'Network list refreshed.':'Network settings applied.'
+    }catch{
+      $('#networkResult').textContent='Network unavailable. Choose an available local address or Automatic.'
+    }finally{
+      busy=false
+      edited=false
+      networkKey=''
+    }
+  }
+  $('#refresh').onclick=()=>changeNetwork(true)
+  apply.onclick=()=>changeNetwork(false)
+  function showNetwork(s){
+    const n=s.network
+    const key=JSON.stringify(n)
+    if(key!==networkKey && !busy){
+      const current=edited?interfaces.value:n.selection
+      const choices=[new Option('Automatic','auto'),...n.choices.map(i=>new Option(i.name+' · '+i.address,i.address))]
+      if(!choices.some(o=>o.value===current))choices.push(new Option(current+' (unavailable)',current))
+      interfaces.replaceChildren(...choices)
+      interfaces.value=current
+      if(!edited)offline.checked=n.offline
+      const title=n.offline?'Offline mode':'Standard mode'
+      $('#lanTitle').textContent=title+' · '+(n.active?n.active.name+' · '+n.active.address:'No local network')
+      $('#scanner').textContent=s.scanner
+      $('#numericScanner').textContent=s.remote?s.remote+'/scan/':'no address yet'
+      if(!s.remote)$('#lan').open=true
+      if(lastMode!==undefined && lastMode!==n.offline)$('#networkResult').textContent='Mode changed. Scan the new pairing links.'
+      lastMode=n.offline
+      networkKey=key
+    }
+    $('#diagnostics').textContent=s.age==null?'Waiting for input':
+      (s.rtt==null?'Measuring':s.rtt+' ms round trip')+' · input '+s.age+' ms ago'
+  }
   const tabs=Array.from($('#players').children)
   function choose(i){
     slot=i
@@ -47,34 +96,39 @@ function manager(){
       if(!r.ok)throw Error()
       const s=await r.json()
       if(s.slot!==slot){setTimeout(poll,0);return}
+      showNetwork(s)
       tabs.forEach((tab,i)=>{
         tab.classList.toggle('live',s.online[i])
         tab.setAttribute('aria-label','Player '+(i+1)+(s.online[i]?' connected':' available'))
       })
       if(token!==s.token){
         $('canvas').style.visibility='visible'
-        $('#copy').disabled=false
+        $('#copy').disabled=!s.remote
+        $('canvas').hidden=!s.remote
+        $('#noNetwork').hidden=!!s.remote
         $('#copy').textContent='Copy pairing link'
         token=s.token
         $('a').href=location.origin+'/#'+token
-        $('#address').textContent=s.remote
+        $('#address').textContent=s.remote||'Local testing only'
         const url=s.remote+'/#'+token
         $('#copy').onclick=async()=>{
           try{await navigator.clipboard.writeText(url);$('#copy').textContent='Copied'}
           catch{prompt('Pairing link',url)}
           setTimeout(()=>$('#copy').textContent='Copy pairing link',1600)
         }
+        if(s.qr)drawQR(s.qr)
+      }
+      function drawQR(qr){
         const canvas=$('canvas'),ctx=canvas.getContext('2d')
-        canvas.width=canvas.height=(s.qr.length+8)*8
+        canvas.width=canvas.height=(qr.length+8)*8
         ctx.fillStyle='white'
         ctx.fillRect(0,0,canvas.width,canvas.height)
         ctx.fillStyle='black'
-        s.qr.forEach((row,y)=>row.forEach((v,x)=>{if(v)ctx.fillRect(32+x*8,32+y*8,8,8)}))
+        qr.forEach((row,y)=>row.forEach((v,x)=>{if(v)ctx.fillRect(32+x*8,32+y*8,8,8)}))
       }
       $('#health').textContent='●  Server online'
       $('#health').className='online'
       $('#clients').textContent=s.clients
-      $('#scanner').textContent=s.scanner
       if(!pending && document.activeElement!==$('#mode'))$('#mode').value=s.mode
       const keys=['Arrows · Z X C V','WASD · F G H R','IJKL · U O P ;','8456 · 1 2 3 7']
       const hint=s.mode==='multi'?'P'+(slot+1)+' movement · A B X Y → '+keys[slot]:
@@ -93,7 +147,10 @@ function manager(){
         }
       })
     }catch{
-      $('#health').textContent='Server offline'
+      token=null
+      $('canvas').hidden=true
+      $('#copy').disabled=true
+      $('#health').textContent='Manager disconnected'
       $('#health').className=''
     }
     setTimeout(poll,120)

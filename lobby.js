@@ -16,6 +16,7 @@ export function createLobby(remote,bridge,keyboard,send){
     const player=players[slot]
     const old=player.phone
     player.phone=null
+    player.rtt=null
     bridge.disconnect(slot,send)
     old?.close()
     keyboard.input(null,slot)
@@ -30,6 +31,12 @@ export function createLobby(remote,bridge,keyboard,send){
       const player=players[slot]
       if(player.phone)return ws.close(4009)
       player.phone=ws
+      ws.on('pong',data=>{
+        if(player.phone===ws && player.probe && data.toString()===player.probe){
+          player.rtt=Math.max(0,Math.round(performance.now()-Number(player.probe)))
+          player.probe=null
+        }
+      })
       player.last=Date.now()
       ws.on('close',()=>{if(players[slot].phone===ws)reset(slot)})
       ws.on('message',(frame,isBinary)=>{
@@ -44,5 +51,17 @@ export function createLobby(remote,bridge,keyboard,send){
   function expire(now){
     players.forEach((p,i)=>{if(p.phone && now-p.last>750)reset(i)})
   }
-  return {players,connect,reset,expire}
+  function measure(){
+    for(const player of players){
+      if(player.phone?.readyState!==1)continue
+      if(player.probe)player.rtt=null
+      player.probe=String(performance.now())
+      player.phone.ping(player.probe)
+    }
+  }
+  function changeAddress(address){
+    remote=address
+    players.forEach((_,i)=>reset(i,true))
+  }
+  return {players,connect,reset,expire,measure,changeAddress}
 }

@@ -92,5 +92,10 @@ photo.onchange=async()=>{
 $('form').onsubmit=e=>{e.preventDefault();pair($('#link').value.trim())}
 window.addEventListener('pagehide',stop)
 
-if(isSecureContext && 'serviceWorker' in navigator)
-  navigator.serviceWorker.register('./sw.js').catch(()=>{})
+if(isSecureContext && 'serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready)
+    .then(()=>{$('#cacheState').textContent='Scanner saved for offline use. Keep the Mac on the same network.'})
+    .catch(()=>{$('#cacheState').textContent='Offline cache unavailable. Use the Mac’s QR code directly.'})
+}else if(!isSecureContext){
+  $('#cacheState').textContent='Local mode · use your phone camera or choose a QR photo.'
+}

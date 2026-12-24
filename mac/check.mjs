@@ -1,5 +1,6 @@
 // Load the packaged server without opening any sockets or requesting accessibility.
 import http from 'node:http'
+import os from 'node:os'
 import dgram from 'node:dgram'
 import {syncBuiltinESMExports} from 'node:module'
 import {EventEmitter} from 'node:events'
@@ -15,13 +16,15 @@ http.createServer=handler=>{
   return Object.assign(new EventEmitter(),{listen(port,host,ready){ready()}})
 }
 dgram.createSocket=()=>Object.assign(new EventEmitter(),{bind(port,host,ready){ready()}})
+os.networkInterfaces=()=>({en0:[{address:'192.168.1.5',netmask:'255.255.255.0'}],
+  en1:[{address:'10.0.0.3',netmask:'255.255.255.0'}]})
 syncBuiltinESMExports()
 const timer=globalThis.setInterval
 globalThis.setInterval=(...args)=>timer(...args).unref()
 await import(pathToFileURL(resolve('server.js')))
 function request(url,remote=false,method='GET'){
   const host=(remote?'192.168.1.5':'127.0.0.1')+':8080'
-  const req={url,method,headers:{host,origin:'http://'+host},socket:{remoteAddress:remote?'192.168.1.6':'127.0.0.1'}}
+  const req={url,method,headers:{host,origin:'http://'+host},socket:{localAddress:remote?'192.168.1.5':'127.0.0.1',remoteAddress:remote?'192.168.1.6':'127.0.0.1'}}
   const res={code:200,setHeader(){},writeHead(code){this.code=code;return this},end(data){this.data=data}}
   serve(req,res)
   return res
@@ -41,3 +44,13 @@ request('/reset/2',false,'POST')
 assert.notEqual(status(2).token,tokens[2])
 assert.equal(status(3).token,tokens[3])
 console.log('Packaged scanner and controller assets, manager isolation and pairing checked.')
+
+assert.equal(request('/network/offline/10.0.0.3',true,'POST').code,404)
+assert.equal(request('/network/offline/10.0.0.4',false,'POST').code,409)
+assert.equal(request('/network/offline/10.0.0.3',false,'POST').code,200)
+assert.equal(status(0).remote,'http://10.0.0.3:8080')
+assert.notEqual(status(0).token,tokens[0])
+assert.equal(request('/',true).code,404)
+assert.equal(request('/network/offline/auto',false,'POST').code,200)
+assert.equal(request('/',true).code,200)
+assert.match(request('/scan/',true).data.toString(),/id="cacheState"/)

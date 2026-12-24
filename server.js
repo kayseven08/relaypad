@@ -2,7 +2,7 @@ import {icon} from './icons.js'
 import http from 'node:http'
 import https from 'node:https'
 import {readFileSync as read} from 'node:fs'
-import {networkInterfaces} from 'node:os'
+import {createNetwork} from './network.js'
 import {createLobby} from './lobby.js'
 import {createSocket} from 'node:dgram'
 import {Keyboard} from './keyboard.js'
@@ -18,15 +18,9 @@ const udp=createSocket('udp4')
 const send=(b,p)=>udp.send(b,p,loop)
 udp.on('message',(b,r)=>bridge.request(b,r.port,send))
 
-const addresses=Object.entries(networkInterfaces()).flatMap(([name,list])=>
-  list.filter(a=>a.family==='IPv4'&&!a.internal).map(a=>{
-    const lan=/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(a.address)
-    return {address:a.address,priority:(lan?2:0)+(/^en[0-9]+$/.test(name)?1:0)}
-  })).sort((a,b)=>b.priority-a.priority).map(a=>a.address)
-const ip=LAN_IP||addresses[0]||loop
 const scheme=CERT||KEY?'https':'http'
 const local=scheme+'://'+loop+':'+PORT
-const remote=scheme+'://'+ip+':'+PORT
+
 const hostedOrigin=process.env.CONTROLLER_ORIGIN
 if(hostedOrigin && (scheme!=='https'||new URL(hostedOrigin).protocol!=='https:'||new URL(hostedOrigin).origin!==hostedOrigin))
   throw Error('CONTROLLER_ORIGIN requires TLS and an exact HTTPS origin without a path or trailing slash.')
@@ -35,7 +29,16 @@ const localName=process.platform==='darwin' && spawnSync('/usr/sbin/scutil',['--
 const alias=scheme+'://'+(localName||hostname().split('.')[0]).toLowerCase()+'.local:'+PORT
 if(KEYBOARD==='1')keyboard.select('generic')
 if(KEYBOARD==='hollow')keyboard.select('hollow')
-const lobby=createLobby(remote,bridge,keyboard,send)
+const network=createNetwork({scheme,port:PORT,pinned:LAN_IP,hostedOrigin})
+const lobby=createLobby(network.remote||local,bridge,keyboard,send)
+function updateNetwork(selection,offline,manual=false){
+  const before=network.identity
+  if(!network.refresh(selection,offline,manual))return false
+  if(before!==network.identity)lobby.changeAddress(network.remote||local)
+  return true
+}
+setInterval(()=>updateNetwork(),3000).unref()
+setInterval(()=>lobby.measure(),1500).unref()
 const {players}=lobby
 const scannerAssets=new Map([
   ['','index.html'],['index.html','index.html'],['target.js','target.js'],
@@ -48,7 +51,19 @@ function serve(req,res){
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Frame-Options','DENY')
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' "+origin.replace(/^http/,'ws'))
-  if(origin===remote||admin||origin===alias){
+  const remote=network.remote
+  if(admin || ((origin===remote||origin===alias) && network.permits(req.socket))){
+    if(admin && req.method==='POST' && req.headers.origin===local){
+      if(req.url==='/network/refresh'){
+        updateNetwork()
+        return res.end('ok')
+      }
+      const choice=/^\/network\/(offline|standard)\/(auto|[0-9.]{7,15})$/.exec(req.url)
+      if(choice){
+        if(!updateNetwork(choice[2],choice[1]==='offline',true))return res.writeHead(409).end()
+        return res.end('ok')
+      }
+    }
     if(req.url==='/scan'||(req.url==='/' && origin===alias))
       return res.writeHead(302,{Location:'/scan/'}).end()
     if(req.url.startsWith('/scan/')){
@@ -80,7 +95,9 @@ function serve(req,res){
       const {token,qr}=players[slot]
       const online=players.map(p=>!!p.phone)
       res.setHeader('Content-Type','application/json')
-      return res.end(JSON.stringify({remote,slot,online,token,qr,scanner:alias+'/scan/',mode:keyboard.mode,output:keyboard.status,clients:bridge.peers.size,state:bridge.slots[slot].state?.toString('base64')}))
+      return res.end(JSON.stringify({remote,slot,online,token,qr:remote?qr:null,scanner:alias+'/scan/',
+        network:network.describe(),rtt:players[slot].rtt??null,
+        age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:bridge.peers.size,state:bridge.slots[slot].state?.toString('base64')}))
     }
     if(admin && match?.[1]==='reset' && req.method==='POST' && req.headers.origin===local){
       lobby.reset(slot,true)
@@ -94,9 +111,12 @@ const sockets=new WebSocketServer({server,maxPayload:128})
 sockets.on('connection',(ws,req)=>{
   ws.on('error',()=>ws.terminate())
   const host=scheme+'://'+req.headers.host
-  const direct=req.headers.origin===host && [remote,local].includes(host)
-  const hosted=hostedOrigin && host===remote && req.headers.origin===hostedOrigin
-  if((!direct&&!hosted)||req.url!=='/pad')return ws.close(4003)
+  const remote=network.remote
+  const hostAllowed=(host===local && req.socket.remoteAddress===loop) ||
+    (host===remote && network.permits(req.socket))
+  const direct=req.headers.origin===host
+  const hosted=!network.offline && hostedOrigin && host===remote && req.headers.origin===hostedOrigin
+  if(!hostAllowed||(!direct&&!hosted)||req.url!=='/pad')return ws.close(4003)
   lobby.connect(ws)
 })
 setInterval(()=>{
@@ -122,5 +142,5 @@ function startupError(err){
 udp.on('error',startupError)
 server.on('error',startupError)
 udp.bind(26760,loop,()=>{
-  server.listen(Number(PORT),'0.0.0.0',()=>console.log('Manager',local,'\nController network',remote))
+  server.listen(Number(PORT),'0.0.0.0',()=>console.log('Manager',local,'\nController network',network.remote||'waiting for LAN'))
 })

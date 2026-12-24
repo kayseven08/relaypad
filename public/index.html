@@ -9,12 +9,25 @@
 <header><b><i>◈</i> Relaypad</b><span id="health">Starting…</span></header>
 <small>LOCAL NETWORK</small>
 <h1>Controller manager</h1>
+<details id="lan">
+<summary><strong id="lanTitle">Checking local network…</strong><small>NETWORK SETTINGS</small></summary>
+<div id="networkControls">
+<label>Network <select id="interface" aria-label="Network interface"></select></label>
+<label><input type="checkbox" id="offline"> Offline mode</label>
+<button id="refresh">Rescan</button><button id="applyNetwork" disabled>Apply</button>
+</div>
+<p id="networkNote">Offline mode accepts phones on the selected local subnet and turns off hosted controller connections. Changing networks disconnects players and renews their links.</p>
+<p id="networkResult" role="status"></p>
+<p>For offline play, join the same private Wi-Fi or travel router, then scan the player code with the phone camera. Guest Wi-Fi may block connections between devices.</p>
+<p>Bookmark <code id="scanner"></code> or try <code id="numericScanner"></code> if Bonjour is unavailable.</p>
+</details>
 <nav id="players" aria-label="Choose player"><button>Player 1</button><button>Player 2</button><button>Player 3</button><button>Player 4</button></nav>
 <section>
 <article>
 <h2><span id="pairTitle">Pair Player 1</span></h2>
 <p>Scan from your saved Relaypad page or use your phone’s camera on the same Wi-Fi.</p>
 <canvas></canvas>
+<p id="noNetwork" hidden>Join a local Wi-Fi network or plug in Ethernet. Choose a network above to enable phone pairing. You can still test on this Mac.</p>
 <code id="address"></code>
 <button id="copy">Copy pairing link</button>
 <a target="_blank" rel="noopener">Open controller here ↗</a>
@@ -28,6 +41,7 @@
 <g id="parts"></g>
 </svg>
 </div>
+<div class="row"><strong>Phone connection</strong><code id="diagnostics">Waiting for input</code></div>
 <div class="row"><strong>DSU output</strong><code>127.0.0.1:26760</code></div>
 <div class="row"><strong>DSU clients</strong><code id="clients">0</code></div>
 <div class="row"><strong>Mac output</strong><select id="mode" aria-label="Native game output">
@@ -37,7 +51,7 @@
 <button id="reset">Disconnect & renew pairing link</button>
 </article>
 </section>
-<p>Bookmark the scanner on your phone at <code id="scanner"></code></p>
+
 <p>In your emulator’s input settings, add the DSU output above and map Players 1–4 to slots 0–3.</p>
 </main>
 <div hidden id="pad">
