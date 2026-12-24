@@ -102,7 +102,42 @@ function manager(){
   poll()
 }
 
-function controller(){
+function pressFeedback(){
+  const button=$('#haptics'),toggle=$('#feedbackSwitch')
+  const vibrates=typeof window.navigator?.vibrate==='function'
+  const switchTap=!vibrates && toggle.firstElementChild?.switch===true && window.navigator?.maxTouchPoints>0
+  const key='relaypad.feedback.v1'
+  const levels=vibrates?['Off','Light','Firm']:['Off','On']
+  let level=1
+  try{
+    const saved=levels.indexOf(localStorage.getItem(key))
+    if(saved>=0)level=saved
+  }catch{}
+  if(!vibrates&&!switchTap){
+    button.textContent='Visual only'
+    button.disabled=true
+    return ()=>{}
+  }
+  function tap(){
+    if(!level)return
+    try{
+      if(vibrates)window.navigator.vibrate(level===1?12:30)
+      else toggle.click()
+    }catch{} // Denied feedback must never interrupt gameplay.
+  }
+  function label(){button.textContent='Haptics '+levels[level]}
+  label()
+  button.onclick=()=>{
+    level=(level+1)%levels.length
+    label()
+    try{localStorage.setItem(key,levels[level])}catch{}
+    tap()
+  }
+  return tap
+}
+
+function controller(endpoint=location.origin,token=location.hash.slice(1).split(':')[0],hosted=false){
+  const tap=pressFeedback()
   $('#pad').hidden=false
   const b=new Uint8Array(56),view=new DataView(b.buffer)
   b.fill(128,4,8)
@@ -127,9 +162,9 @@ function controller(){
   }
   function connect(){
     if(paused||exited)return
-    const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/pad')
+    const socket=new WebSocket(endpoint.replace(/^http/,'ws')+'/pad')
     ws=socket
-    socket.onopen=()=>socket.send(location.hash.slice(1).split(':')[0])
+    socket.onopen=()=>socket.send(token)
     socket.onmessage=({data})=>{
       if(ws!==socket||exited)return
       ready=true
@@ -144,7 +179,7 @@ function controller(){
       releaseScreen()
       window.onblur()
       $('#link').className=''
-      $('#link').textContent=e.code===4003?'Scan a new QR code':e.code===4009?'Player busy':'Reconnecting…'
+      $('#link').textContent=e.code===4003?'Scan a new QR code':e.code===4009?'Player busy':hosted?'Check TLS & origin':'Reconnecting…'
       if(e.code!==4003)setTimeout(()=>{if(ws===socket)connect()},1000)
     }
   }
@@ -175,8 +210,10 @@ function controller(){
     p.directions=first?[first.i]:[]
     if(second && (first.i%2!==second.i%2) && second.distance-first.distance<.36)
       p.directions.push(second.i)
+    const before=b[0]
     syncDirections()
     send()
+    if(b[0]&~before&0xf0)tap()
   }
   function move(e){
     if(layout.move(e))return
@@ -206,7 +243,9 @@ function controller(){
     if(!p)return
     pointers.delete(id)
     if(p.i<4)syncDirections()
-    else if(p.i<18)button(p.i,false)
+    else if(p.i<18){
+      if(!Array.from(pointers.values()).some(other=>other.i===p.i))button(p.i,false)
+    }
     else if(p.i===20)b.fill(0,p.j,p.j+6)
     else{
       b[p.j]=b[p.j+1]=128
@@ -224,7 +263,9 @@ function controller(){
     el.onpointerdown=e=>{
       e.preventDefault()
       if(layout.start(e,i,el))return
-      if(i!==20&&Array.from(pointers.values()).some(p=>p.i===i))return
+      if(pointers.has(e.pointerId))return
+      const held=Array.from(pointers.values()).some(p=>p.i===i)
+      if(held && (i===18||i===19))return
       let j=4+(i-18)*2
       if(i===20){
         j=b[20]?26:20
@@ -232,11 +273,11 @@ function controller(){
         b[j]=1
         b[j+1]=++touchId
       }else if(i<18)button(i,true)
-      el.setPointerCapture(e.pointerId)
+      try{el.setPointerCapture(e.pointerId)}catch{}
       pointers.set(e.pointerId,{i,j,el,directions:i<4?[i]:[]})
-      if(i<4){send();return}
-      move(e)
+      if(i>=18)move(e)
       send()
+      if(!held && i<18)tap()
     }
     el.onpointermove=move
     el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>release(e.pointerId)
@@ -247,14 +288,20 @@ function controller(){
     send()
   })
   window.oncontextmenu=e=>e.preventDefault()
+  // Keep every finger held across frames, including when capture is unavailable.
+  const endPointer=e=>release(e.pointerId)
+  addEventListener('pointerup',endPointer)
+  addEventListener('pointercancel',endPointer)
   window.onblur=()=>Array.from(pointers.keys()).forEach(release)
+  addEventListener('pagehide',window.onblur)
   document.onvisibilitychange=()=>{
     if(exited)return
     paused=document.hidden
     if(paused){releaseScreen();window.onblur();ws.close()}
     else if(ws.readyState>=2)connect()
   }
-  $('#leave').onclick=()=>{window.onblur();exited=true;ready=false;releaseScreen();ws.close();if(location.hash.endsWith(':scan') && history.length>1)history.back()
+  $('#leave').onclick=()=>{window.onblur();exited=true;ready=false;releaseScreen();ws.close();if(hosted)location.replace('./')
+    else if(location.hash.endsWith(':scan') && history.length>1)history.back()
     else location.replace('/scan/')}
   $('#full').onclick=async()=>{
     try{
@@ -286,6 +333,7 @@ function controller(){
   setInterval(send,16)
   connect()
 }
-if(location.hash)controller()
+if(window.relaypadManager)controller(window.relaypadManager.origin,window.relaypadManager.hash.slice(1),true)
+else if(location.hash)controller()
 else if(location.hostname==='127.0.0.1')manager()
 else location.replace('/scan/')

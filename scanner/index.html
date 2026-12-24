@@ -23,6 +23,8 @@ button,label{cursor:pointer}
 button{background:#b5fa90;color:#162111}
 summary{cursor:pointer;margin-top:20px;text-align:center}
 [hidden]{display:none}
+#stay{display:flex;align-items:center;gap:10px;font-weight:500}
+#hosted{width:20px;height:20px;margin:0;accent-color:#b5fa90}
 </style>
 <main>
 <b>◈ Relaypad</b>
@@ -35,6 +37,7 @@ summary{cursor:pointer;margin-top:20px;text-align:center}
 <button id="scan">Scan manager QR</button>
 <label for="photo">Take or choose a QR photo</label>
 <input hidden id="photo" type="file" accept="image/*">
+<!-- hosted-option -->
 <details><summary>Paste pairing link</summary>
 <form><input id="link" type="url" required autocomplete="off" placeholder="Manager pairing link"><button>Use link</button></form></details>
 <p>Bookmark this page or add it to your Home Screen. Only connect to managers you trust.</p>

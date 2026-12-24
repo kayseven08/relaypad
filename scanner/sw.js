@@ -1,7 +1,7 @@
 // Cache the public scanner only. Manager status, tokens and input never enter it.
 const root=new URL('./',self.location.href)
 const prefix='relaypad-scan:'+root.pathname+':'
-const name=prefix+'1'
+const name=prefix+'2'
 const assets=['./','index.html','scan.js','target.js','jsQR.js','manifest.webmanifest','icon-192.png','icon-512.png']
   .map(file=>new URL(file,root).href)
 self.addEventListener('install',event=>{

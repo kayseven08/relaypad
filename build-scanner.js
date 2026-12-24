@@ -1,7 +1,21 @@
 import {execFileSync} from 'node:child_process'
-import {cpSync,copyFileSync,writeFileSync} from 'node:fs'
+import {cpSync,copyFileSync,writeFileSync,readFileSync} from 'node:fs'
 import {icon} from './icons.js'
 cpSync('scanner','dist/scan',{recursive:true})
+// Include only the player UI in the static site. The manager stays on loopback.
+const html=readFileSync('public/index.html','utf8')
+  .replace(/<main hidden id="manager">[\s\S]*?<\/main>/,'')
+  .replace('href="/style.css"','href="./style.css"')
+  .replace('src="/layout.js"','src="./layout.js"')
+  .replace('src="/app.js"','src="./play.js"')
+writeFileSync('dist/scan/play.html',html)
+for(const asset of ['layout.js','app.js','style.css'])copyFileSync('public/'+asset,'dist/scan/'+asset)
+const home=readFileSync('scanner/index.html','utf8').replace('<!-- hosted-option -->',
+  '<label id="stay"><input type="checkbox" id="hosted"> Stay on this site for HTTPS managers</label>')
+writeFileSync('dist/scan/index.html',home)
+const worker=readFileSync('scanner/sw.js','utf8').replace("const assets=[",
+  "const assets=['play.html','play.js','layout.js','app.js','style.css',")
+writeFileSync('dist/scan/sw.js',worker)
 copyFileSync('node_modules/jsqr/dist/jsQR.js','dist/scan/jsQR.js')
 copyFileSync('node_modules/jsqr/LICENSE','dist/scan/jsQR-LICENSE.txt')
 for(const n of [192,512])writeFileSync('dist/scan/icon-'+n+'.png',icon(n))

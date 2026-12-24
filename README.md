@@ -4,7 +4,7 @@ Use up to four phones as controllers on one Mac. Each player scans their own QR 
 
 ## Start on a Mac
 
-**Desktop build** — Open Relaypad.app in Finder. The local Apple Silicon build includes Node, the manager window, web assets and a compiled keyboard helper. It targets macOS 14 or newer. Leave the window open during play. Closing it stops the bridge. The generated files live in `dist/` and are excluded from version control.
+**Desktop build** — Open the Relaypad DMG in Finder, drag Relaypad into Applications, eject the disk image and launch Relaypad from Applications. Quit any running copy before replacing it. The local Apple Silicon build includes Node, the manager window, web assets and a compiled keyboard helper. It targets macOS 14 or newer. Leave the window open during play. Closing it stops the bridge. The generated files live in `dist/` and are excluded from version control.
 
 **From source** — Install Node.js 22.15 or later, then run the following commands in the project directory.
 
@@ -49,6 +49,14 @@ Only grant this permission on a trusted setup. Keyboard events go to whichever a
 
 Movement uses the D-pad or left stick. The multiplayer movement columns list up, left, down and right. Multiplayer keys map movement and four face buttons. In Hollow Knight, R1 dashes and Start sends Escape. In Generic, L1/R1 send Q/E, L2/R2 send A/D, L3/R3 send V/C and Select/Start send Tab/Return.
 
+## Haptics and holds
+
+Tap **Haptics** to cycle Light, Firm and Off on browsers with the Vibration API. A button press or a new D-pad direction produces a short pulse. Holding a button keeps its input active without buzzing repeatedly. Edit mode stays silent. Feedback preferences are stored locally per browser origin.
+
+On touch devices exposing Safari’s switch control, Relaypad attempts a single system tick with On and Off settings. Browser and device settings can suppress it. **Visual only** means the browser exposes neither method. This is local input feedback. The game does not send rumble through these presets.
+
+Keep a finger on a face or shoulder button to hold it while another finger moves a stick or presses another button. Sliding outside a face button keeps it held until the last finger lifts. D-pad sliding intentionally changes direction. Interrupted touches, lost capture, page blur and disconnections release controls.
+
 ## Customize your phone
 
 Tap **Layout**. Drag controls, use the slider to resize, or select a control by name to hide or restore it. **Reset** previews the defaults. **Save** stores and activates the profile. **Cancel** drops unsaved changes. Save before rotating or changing profiles.
@@ -68,6 +76,23 @@ npm run build:scanner
 Serve the **contents** of [dist/scan](dist/scan/) at one HTTPS origin or subdirectory. On macOS the build also creates `dist/Relaypad-scanner.zip`. Open the URL on the phone and use **Add to Home Screen** or the browser’s install command. The scanner can cache its public files for offline use. It does not cache manager status, credentials or controller traffic.
 
 Tap **Scan manager QR** and confirm the Mac’s address. The phone navigates to the selected manager’s controller, which may open in the browser outside the installed scanner. The Mac must be running and reachable. The scanner accepts private or shared IPv4 manager addresses. If live scanning is unavailable, choose a QR photo, paste the pairing link or scan with the system camera.
+
+### Keep the controls on the same domain
+
+The static build includes the playable controller. Use a dedicated HTTPS site you control. The page receives the pairing secret and controller input, so avoid third-party scripts. No public relay is required.
+
+1. Host the contents of `dist/scan/` on your site and bookmark it. The same bookmark works with multiple Macs.
+2. For a fixed start page with the ordinary HTTP desktop app, leave **Stay on this site for HTTPS managers** off. After scanning, the phone opens the local Mac’s controller address.
+3. To keep the controller itself on your domain and share layouts across Macs, run each source manager with trusted TLS and set the exact HTTPS origin of your static page. Omit any path and trailing slash. Substitute your domain, IP and certificate files.
+
+```sh
+CONTROLLER_ORIGIN=https://pad.example.com LAN_IP=192.168.1.42 \
+  CERT=/path/cert.pem KEY=/path/key.pem npm start
+```
+
+4. Open the manager over HTTPS on the Mac, enable **Stay on this site for HTTPS managers** on your phone, scan and confirm. Allow local network access if the browser requests it. The controller opens a secure WebSocket directly to the Mac. The pairing link is transferred once through session storage and cleared on opening the controls. Reloading requires a rescan.
+
+The host must serve JavaScript modules and the manifest with appropriate MIME types. If your host uses a Content Security Policy, allow the manager’s WSS endpoint in connect-src. A browser can still restrict connections to local addresses. For connection issues, uncheck the option and use the direct link. HTTP managers always use direct links.
 
 ## Network and motion
 
@@ -99,7 +124,7 @@ For a local rebuild using a previously verified Relaypad bundle on this Mac, run
 NODE_BINARY="$PWD/dist/Relaypad.app/Contents/MacOS/node" npm run build
 ```
 
-The builder produces `dist/Relaypad.app` and an architecture-specific ZIP. It checks the plist and ad hoc signature, loads packaged dependencies and runs a keyboard dry run. The app targets macOS 14. Only the Apple Silicon build has been checked here.
+Both `npm run build` and `npm run build:mac` produce `dist/Relaypad.app`, an architecture-specific ZIP and a compressed disk image such as `dist/Relaypad-arm64.dmg`. Run `npm run build:dmg` to repackage an existing app without compiling it. The packager verifies the app signature and the image checksum before replacing the previous DMG. It checks the plist and ad hoc signature, loads packaged dependencies and runs a keyboard dry run. The app targets macOS 14. Only the Apple Silicon build has been checked here.
 
 **Distribution** — The local build is ad hoc signed for personal use. It has no Developer ID signature or notarization. Before distributing, include the correct Node license using `NODE_LICENSE` if it is missing beside the runtime, review dependency notices, and sign and notarize the app for distribution.
 

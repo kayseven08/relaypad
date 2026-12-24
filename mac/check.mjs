@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 
 process.chdir(process.argv[2]||'dist/Relaypad.app/Contents/Resources/bridge')
-Object.assign(process.env,{LAN_IP:'192.168.1.5',PORT:'8080',KEYBOARD:'',KEY:'',CERT:'',RELAYPAD_DESKTOP:''})
+Object.assign(process.env,{LAN_IP:'192.168.1.5',PORT:'8080',KEYBOARD:'',CONTROLLER_ORIGIN:'',KEY:'',CERT:'',RELAYPAD_DESKTOP:''})
 let serve
 http.createServer=handler=>{
   serve=handler

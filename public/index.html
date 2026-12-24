@@ -41,7 +41,7 @@
 <p>In your emulator’s input settings, add the DSU output above and map Players 1–4 to slots 0–3.</p>
 </main>
 <div hidden id="pad">
-<div id="bar"><span id="link">Connecting…</span><button id="edit">Layout</button><button id="motion">Motion</button><button id="full">Expand</button><button id="leave">Exit</button></div>
+<div id="bar"><span id="link">Connecting…</span><button id="edit">Layout</button><button id="haptics" title="Tap to change press feedback">Haptics</button><button id="motion">Motion</button><button id="full">Expand</button><button id="leave">Exit</button></div>
 <div id="editor" hidden>
 <select id="profile" aria-label="Saved layout"><option value="0">Layout 1</option><option value="1">Layout 2</option><option value="2">Layout 3</option><option value="export">Export layout…</option><option value="import">Import layout…</option></select>
 <input hidden id="upload" type="file" accept=".json,application/json">
@@ -50,6 +50,7 @@
 <button id="hide">Hide</button><button id="restore">Reset</button>
 <button id="cancel">Cancel</button><button id="save">Save</button>
 </div>
+<label id="feedbackSwitch" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 <div id="surface"></div>
 </div>
 <script src="/layout.js"></script>

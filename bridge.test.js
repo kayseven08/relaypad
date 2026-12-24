@@ -22,7 +22,7 @@ test('discovery, version and invalid requests',()=>{
   assert.equal(bridge.input(Buffer.alloc(55)),false)
   assert.equal(bridge.input(Buffer.alloc(56,255)),false)
 })
-test('browser multitouch to DSUS and timeout',()=>{
+function openPad(hosted=false){
   const bridge=new Bridge()
   let socket,flush,events={},sent
   function element(){
@@ -32,7 +32,9 @@ test('browser multitouch to DSUS and timeout',()=>{
   }
   const elements={}
   const document={createElement:element,querySelector:s=>elements[s]??=element()}
-  const window={DeviceMotionEvent:{}}
+  const pulses=[]
+  const window={DeviceMotionEvent:{},navigator:{vibrate:ms=>pulses.push(ms)}}
+  if(hosted)window.relaypadManager=new URL('https://192.168.0.5:8080/#'+'a'.repeat(32))
   const storage={}
   runInNewContext(readFileSync('public/layout.js','utf8')+'\n'+readFileSync('public/app.js','utf8'),{
     matchMedia:()=>({matches:false,addEventListener(){}}),ResizeObserver:class{observe(){}},
@@ -41,11 +43,67 @@ test('browser multitouch to DSUS and timeout',()=>{
     screen:{orientation:{angle:0}},isSecureContext:true,DeviceMotionEvent:{},
     addEventListener:(k,v)=>events[k]=v,setInterval:f=>flush=f,
     WebSocket:class{
-      constructor(){socket=this;this.readyState=1;this.bufferedAmount=0}
-      send(b){assert.ok(bridge.input(Buffer.from(b)))}
+      constructor(url){this.url=url;socket=this;this.readyState=1;this.bufferedAmount=0}
+      send(b){if(typeof b==='string')this.token=b;else assert.ok(bridge.input(Buffer.from(b)))}
     }
   })
+  socket.onopen()
   socket.onmessage({data:'ready:2'})
+  return {socket,bridge,events,flush,storage,elements,window,pulses,controls:elements['#surface'].children}
+}
+
+test('hosted controller uses the scanned WSS endpoint and first-message token',()=>{
+  const {socket}=openPad(true)
+  assert.equal(socket.url,'wss://192.168.0.5:8080/pad')
+  assert.equal(socket.token,'a'.repeat(32))
+})
+
+test('holds remain down over 600 frames and fingers release independently',()=>{
+  const {controls,bridge,events,flush,pulses,window}=openPad()
+  const down=(index,id)=>controls[index].onpointerdown({preventDefault(){},pointerId:id})
+  down(9,1)
+  down(14,2)
+  down(9,3)
+  events.pointerup({pointerId:1})
+  controls[9].onpointermove({pointerId:3,clientX:-50,clientY:999})
+  for(let i=0;i<600;i++){
+    flush()
+    const frame=bridge.slots[0].state
+    assert.equal(frame[1],66)
+    assert.equal(frame[13],255)
+    assert.equal(frame[18],255)
+  }
+  assert.deepEqual(pulses,[12,12])
+  events.pointercancel({pointerId:2})
+  assert.equal(bridge.slots[0].state[1],64)
+  controls[9].onlostpointercapture({pointerId:3})
+  assert.equal(bridge.slots[0].state[1],0)
+  controls[8].setPointerCapture=()=>{throw Error()}
+  down(8,4)
+  events.pointerup({pointerId:4})
+  assert.equal(bridge.slots[0].state[1],0)
+  down(8,5)
+  window.onblur()
+  assert.equal(bridge.slots[0].state[1],0)
+})
+
+test('haptic levels persist, off and editing are silent',()=>{
+  const {elements,storage,pulses,controls}=openPad()
+  elements['#haptics'].onclick()
+  assert.equal(storage['relaypad.feedback.v1'],'Firm')
+  elements['#haptics'].onclick()
+  assert.equal(storage['relaypad.feedback.v1'],'Off')
+  controls[8].onpointerdown({preventDefault(){},pointerId:4})
+  assert.deepEqual(pulses,[30])
+  elements['#haptics'].onclick()
+  elements['#edit'].onclick()
+  controls[9].onpointerdown({preventDefault(){},pointerId:5,clientX:50,clientY:50})
+  assert.deepEqual(pulses,[30,12])
+})
+
+test('browser multitouch to DSUS and timeout',()=>{
+  const {elements,bridge,events,storage,window,flush}=openPad()
+  let sent
   assert.equal(elements['#link'].textContent,'● P3')
   elements['#motion'].onclick()
   events.devicemotion({accelerationIncludingGravity:{x:0,y:0,z:9.80665},rotationRate:{beta:45}})

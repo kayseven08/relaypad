@@ -12,11 +12,23 @@ function stop(){
   video.hidden=true
   button.textContent='Scan manager QR'
 }
+const hosted=$('#hosted')
+if(hosted){
+  try{hosted.checked=localStorage.getItem('relaypad.hosted')==='true'}catch{}
+  hosted.onchange=()=>{try{localStorage.setItem('relaypad.hosted',String(hosted.checked))}catch{}}
+}
 function pair(raw){
   stop()
   try{
     const url=target(raw)
     if(confirm('Connect to Relaypad at '+url.origin+'?')){
+      if(hosted?.checked && url.protocol==='https:' && location.protocol==='https:'){
+        try{
+          sessionStorage.setItem('relaypad.pending',url.href)
+          location.assign('./play.html')
+          return
+        }catch{message('Allow session storage or turn off Stay on this site.');return}
+      }
       url.hash+=':scan'
       location.assign(url.href)
     }

@@ -10,7 +10,8 @@
     "test": "node --test",
     "build:scanner": "node build-scanner.js",
     "build:hid": "clang -fobjc-arc -framework Foundation -framework IOKit gamepad.m -o relaypad-hid",
-    "build:mac": "node mac/build.js",
+    "build:dmg": "node mac/dmg.js",
+    "build:mac": "node mac/build.js && npm run build:dmg",
     "build": "npm run build:scanner && npm run build:mac"
   },
   "dependencies": {

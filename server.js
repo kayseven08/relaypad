@@ -27,6 +27,9 @@ const ip=LAN_IP||addresses[0]||loop
 const scheme=CERT||KEY?'https':'http'
 const local=scheme+'://'+loop+':'+PORT
 const remote=scheme+'://'+ip+':'+PORT
+const hostedOrigin=process.env.CONTROLLER_ORIGIN
+if(hostedOrigin && (scheme!=='https'||new URL(hostedOrigin).protocol!=='https:'||new URL(hostedOrigin).origin!==hostedOrigin))
+  throw Error('CONTROLLER_ORIGIN requires TLS and an exact HTTPS origin without a path or trailing slash.')
 const keyboard=new Keyboard()
 const localName=process.platform==='darwin' && spawnSync('/usr/sbin/scutil',['--get','LocalHostName'],{encoding:'utf8'}).stdout?.trim()
 const alias=scheme+'://'+(localName||hostname().split('.')[0]).toLowerCase()+'.local:'+PORT
@@ -90,7 +93,10 @@ const server=scheme==='https'?https.createServer({cert:read(CERT),key:read(KEY)}
 const sockets=new WebSocketServer({server,maxPayload:128})
 sockets.on('connection',(ws,req)=>{
   ws.on('error',()=>ws.terminate())
-  if(req.headers.origin!==scheme+'://'+req.headers.host || ![remote,local].includes(req.headers.origin)||req.url!=='/pad')return ws.close(4003)
+  const host=scheme+'://'+req.headers.host
+  const direct=req.headers.origin===host && [remote,local].includes(host)
+  const hosted=hostedOrigin && host===remote && req.headers.origin===hostedOrigin
+  if((!direct&&!hosted)||req.url!=='/pad')return ws.close(4003)
   lobby.connect(ws)
 })
 setInterval(()=>{

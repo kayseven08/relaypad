@@ -81,3 +81,8 @@ select{background:#292933;color:white;font:inherit;border:1px solid #505061;bord
   #size{width:36vw}
   #bar span{width:100%;text-align:center}
 }
+
+#feedbackSwitch{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+#surface,#surface *{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}
+#haptics:disabled{color:#aaa}
+@media(orientation:portrait) and (max-width:390px){#bar button{font-size:11px;padding:5px}}
