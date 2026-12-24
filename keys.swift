@@ -1,0 +1,55 @@
+import Foundation
+import ApplicationServices
+
+let testing = CommandLine.arguments.contains("--dry-run")
+func requestKeyboardAccess() -> Bool {
+    let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+}
+guard testing || requestKeyboardAccess() else {
+    fputs("Keyboard mode requires macOS Accessibility access for the launching app.\n", stderr)
+    exit(77)
+}
+if !testing { FileHandle.standardOutput.write(Data("ready\n".utf8)) }
+var held = Set<CGKeyCode>()
+func update(_ next: Set<CGKeyCode>) {
+    for key in held.symmetricDifference(next) {
+        CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: next.contains(key))?.post(tap: .cghidEventTap)
+    }
+    held = next
+}
+// DSU bits in descending order, then the left stick.
+let hollow = CommandLine.arguments.last == "hollow"
+let solo: [CGKeyCode] = hollow
+    ? [123,125,124,126,53,36,48,4,7,6,0,2,8,48,14,31]
+    : [123,125,124,126,36,8,9,48,7,49,6,16,14,12,2,0]
+// Left, down, right, up, X, A, B, Y. No shared keys between players.
+let shared: [[CGKeyCode]] = [
+    [123,125,124,126,8,6,7,9],
+    [0,1,2,13,4,3,5,15],
+    [38,40,37,34,35,32,31,41],
+    [21,23,22,28,20,18,19,26]
+]
+let multi = CommandLine.arguments.last == "multi"
+var players = Array(repeating: Set<CGKeyCode>(), count: 4)
+signal(SIGINT, SIG_IGN)
+signal(SIGTERM, SIG_IGN)
+while let line = readLine() {
+    let data = line.split(separator: " ").compactMap { Int($0) }
+    guard data.count == 5, players.indices.contains(data[4]) else { continue }
+    let slot = data[4]
+    let keys = multi ? shared[slot] : solo
+    var next = Set<CGKeyCode>()
+    for i in keys.indices {
+        let bit = multi && i >= 4 ? i + 4 : i
+        if data[bit/8] & (128 >> (bit%8)) != 0 { next.insert(keys[i]) }
+    }
+    if data[2] < 80 { next.insert(keys[0]) }
+    if data[2] > 176 { next.insert(keys[2]) }
+    if data[3] < 80 { next.insert(keys[1]) }
+    if data[3] > 176 { next.insert(keys[3]) }
+    players[slot] = next
+    let combined = players.reduce(Set<CGKeyCode>()) { $0.union($1) }
+    if testing { print(combined.sorted()) } else { update(combined) }
+}
+update([])

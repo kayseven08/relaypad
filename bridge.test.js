@@ -1,0 +1,156 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {crc32} from 'node:zlib'
+import {Bridge,packet} from './dsu.js'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+
+const request=(n,...bytes)=>packet(0x100000+n,Buffer.from(bytes),'DSUC')
+test('discovery, version and invalid requests',()=>{
+  const bridge=new Bridge(), replies=[]
+  const query=b=>bridge.request(b,42,b=>replies.push(b))
+  query(request(0))
+  assert.equal(replies.pop().readUInt16LE(20),1001)
+  bridge.input(Buffer.alloc(56))
+  const slots=request(1,4,0,0,0,0,1,2,3)
+  query(slots)
+  assert.deepEqual(replies.map(b=>b[21]),[2,0,0,0])
+  slots[24]^=1
+  query(slots)
+  query(request(1,4,0,0,0,0))
+  assert.equal(replies.length,4)
+  assert.equal(bridge.input(Buffer.alloc(55)),false)
+  assert.equal(bridge.input(Buffer.alloc(56,255)),false)
+})
+test('browser multitouch to DSUS and timeout',()=>{
+  const bridge=new Bridge()
+  let socket,flush,events={},sent
+  function element(){
+    return {style:{},dataset:{},clientWidth:800,clientHeight:340,children:[],append(el){this.children.push(el);this.firstChild=el},
+      classList:{toggle(){}},setPointerCapture(){},
+      getBoundingClientRect(){return {left:0,top:0,width:100,height:100}}}
+  }
+  const elements={}
+  const document={createElement:element,querySelector:s=>elements[s]??=element()}
+  const window={DeviceMotionEvent:{}}
+  const storage={}
+  runInNewContext(readFileSync('public/layout.js','utf8')+'\n'+readFileSync('public/app.js','utf8'),{
+    matchMedia:()=>({matches:false,addEventListener(){}}),ResizeObserver:class{observe(){}},
+    localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},
+    location:{hash:'#key',origin:'http://localhost'},window,document,
+    screen:{orientation:{angle:0}},isSecureContext:true,DeviceMotionEvent:{},
+    addEventListener:(k,v)=>events[k]=v,setInterval:f=>flush=f,
+    WebSocket:class{
+      constructor(){socket=this;this.readyState=1;this.bufferedAmount=0}
+      send(b){assert.ok(bridge.input(Buffer.from(b)))}
+    }
+  })
+  socket.onmessage({data:'ready:2'})
+  assert.equal(elements['#link'].textContent,'● P3')
+  elements['#motion'].onclick()
+  events.devicemotion({accelerationIncludingGravity:{x:0,y:0,z:9.80665},rotationRate:{beta:45}})
+  const controls=elements['#surface'].children
+  for(const [id,i] of [9,14,18,20,20].entries())
+    controls[i].onpointerdown({preventDefault(){},pointerId:id,clientX:100,clientY:50})
+  flush()
+  const send=(b,port)=>{assert.equal(port,42);sent=b}
+  bridge.request(request(2,1,1,0,0,0,0,0,0),99,send,0)
+  bridge.request(request(2,1,0,0,0,0,0,0,0),42,send,0)
+  bridge.tick(send,1)
+  assert.equal(sent.length,100)
+  assert.equal(sent.toString('ascii',0,4),'DSUS')
+  assert.equal(sent.readUInt16LE(6),84)
+  assert.equal(sent[37],66)
+  assert.equal(sent[40],255)
+  assert.equal(sent[49],255)
+  assert.equal(sent[54],255)
+  assert.equal(sent[56],1)
+  assert.equal(sent[62],1)
+  assert.equal(sent.readUInt16LE(58),1919)
+  assert.equal(sent.readFloatLE(80),1)
+  assert.equal(sent.readFloatLE(88),45)
+  const stamp=sent.readBigUInt64LE(68)
+  const expected=sent.readUInt32LE(8)
+  sent.fill(0,8,12)
+  assert.equal(crc32(sent),expected)
+  window.onblur()
+  bridge.tick(send,4999)
+  assert.equal(sent[37],0)
+  assert.equal(sent[40],128)
+  assert.equal(sent.readBigUInt64LE(68),stamp)
+  assert.equal(sent.readUInt32LE(32),1)
+  sent=null
+  bridge.tick(send,5000)
+  assert.equal(sent,null)
+  const centers=[[0,60],[60,120],[120,60],[60,0]]
+  centers.forEach(([x,y],i)=>controls[i].getBoundingClientRect=()=>({left:x-30,top:y-30,width:60,height:60}))
+  controls[0].onpointerdown({preventDefault(){},pointerId:7})
+  controls[0].onpointermove({pointerId:7,clientX:30,clientY:30})
+  assert.equal(bridge.slots[0].state[0],0x90)
+  controls[0].onpointermove({pointerId:7,clientX:120,clientY:60})
+  assert.equal(bridge.slots[0].state[0],0x20)
+  controls[0].onpointerup({pointerId:7})
+  assert.equal(bridge.slots[0].state[0],0)
+  elements['#edit'].onclick()
+  controls[9].onpointerdown({preventDefault(){},pointerId:8,clientX:50,clientY:50})
+  controls[9].onpointermove({pointerId:8,clientX:60,clientY:35})
+  controls[9].onpointerup({pointerId:8})
+  elements['#size'].value='130'
+  elements['#size'].oninput()
+  elements['#save'].onclick()
+  const a=JSON.parse(storage['relaypad.layouts.v1'])['landscape.0'][9]
+  assert.deepEqual([a.x,a.y,a.scale],[.6,.35,130])
+  assert.equal(bridge.slots[0].state[1],0)
+  elements['#edit'].onclick()
+  elements['#hide'].onclick()
+  assert.equal(controls[9].hidden,true)
+  elements['#cancel'].onclick()
+  assert.equal(controls[9].hidden,false)
+})
+
+test('four players, independent slot and MAC subscriptions and renewals',()=>{
+  const bridge=new Bridge()
+  const macs=new Set(),received=[]
+  const send=(b,port)=>received.push([port,b[20],b[37]])
+  for(let i=0;i<4;i++){
+    const frame=Buffer.alloc(56)
+    frame[1]=1<<i
+    bridge.input(frame,i)
+    macs.add(bridge.metadata(i).subarray(4,10).toString('hex'))
+  }
+  assert.equal(macs.size,4)
+  const sub=(port,time,...bytes)=>bridge.request(request(2,...bytes),port,send,time)
+  sub(100,0,0,0,0,0,0,0,0,0)
+  sub(101,0,1,1,0,0,0,0,0,0)
+  sub(101,100,2,0,...bridge.metadata(3).subarray(4,10))
+  bridge.tick(send,200)
+  assert.deepEqual(received,[[100,0,1],[100,1,2],[101,1,2],[100,2,4],[100,3,8],[101,3,8]])
+  received.length=0
+  bridge.disconnect(1)
+  assert.equal(bridge.metadata(1)[1],0)
+  bridge.tick(send,5000)
+  assert.deepEqual(received,[[101,3,8]])
+  bridge.tick(send,5100)
+  assert.equal(bridge.peers.size,0)
+})
+
+test('layout backups only accept the expected orientation and bounded controls',()=>{
+  const read=runInNewContext(readFileSync('public/layout.js','utf8')+'\nreadLayoutFile')
+  const item={x:0.5,y:0.4,hidden:false,scale:110}
+  const file={format:'relaypad-1',orientation:'portrait',controls:Array(21).fill(item)}
+  assert.equal(read(JSON.stringify(file),'portrait')[0].scale,110)
+  assert.throws(()=>read(JSON.stringify(file),'landscape'))
+  item.scale=500
+  assert.throws(()=>read(JSON.stringify(file),'portrait'))
+})
+
+test('disconnect sends a neutral frame only to active subscribers for that player',()=>{
+  const bridge=new Bridge()
+  bridge.input(Buffer.alloc(56,1),2)
+  bridge.request(request(2,1,2,0,0,0,0,0,0),41,()=>{},0)
+  bridge.request(request(2,1,1,0,0,0,0,0,0),42,()=>{},0)
+  const replies=[]
+  bridge.disconnect(2,(b,p)=>replies.push([p,b[20],...b.subarray(36,44)]),100)
+  assert.deepEqual(replies,[[41,2,0,0,0,0,128,128,128,128]])
+  assert.equal(bridge.metadata(2)[1],0)
+})

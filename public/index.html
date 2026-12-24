@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Relaypad</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+<main hidden id="manager">
+<header><b><i>◈</i> Relaypad</b><span id="health">Starting…</span></header>
+<small>LOCAL NETWORK</small>
+<h1>Controller manager</h1>
+<nav id="players" aria-label="Choose player"><button>Player 1</button><button>Player 2</button><button>Player 3</button><button>Player 4</button></nav>
+<section>
+<article>
+<h2><span id="pairTitle">Pair Player 1</span></h2>
+<p>Scan from your saved Relaypad page or use your phone’s camera on the same Wi-Fi.</p>
+<canvas></canvas>
+<code id="address"></code>
+<button id="copy">Copy pairing link</button>
+<a target="_blank" rel="noopener">Open controller here ↗</a>
+</article>
+<article>
+<div class="row"><h2 id="title">Player 1</h2><span id="connected">Waiting for device</span></div>
+<div id="preview">
+<svg viewBox="0 0 480 285" aria-label="Live controller inputs">
+<defs><linearGradient id="shell" x2="0" y2="1"><stop stop-color="#494656"/><stop offset="1" stop-color="#262531"/></linearGradient></defs>
+<path fill="url(#shell)" stroke="#666479" stroke-width="2" d="M108 49 Q69 50 55 100 L24 230 C15 282 72 288 101 250 L152 198 H328 L379 250 C408 288 465 282 456 230 L425 100 Q411 50 372 49Z"/>
+<g id="parts"></g>
+</svg>
+</div>
+<div class="row"><strong>DSU output</strong><code>127.0.0.1:26760</code></div>
+<div class="row"><strong>DSU clients</strong><code id="clients">0</code></div>
+<div class="row"><strong>Mac output</strong><select id="mode" aria-label="Native game output">
+<option value="off">Off</option><option value="multi">Multiplayer keys</option><option value="hollow">Hollow Knight keys</option><option value="generic">Generic keys</option></select></div>
+<p id="output" role="status"></p>
+<button hidden id="retry">Retry output</button>
+<button id="reset">Disconnect & renew pairing link</button>
+</article>
+</section>
+<p>Bookmark the scanner on your phone at <code id="scanner"></code></p>
+<p>In your emulator’s input settings, add the DSU output above and map Players 1–4 to slots 0–3.</p>
+</main>
+<div hidden id="pad">
+<div id="bar"><span id="link">Connecting…</span><button id="edit">Layout</button><button id="motion">Motion</button><button id="full">Expand</button><button id="leave">Exit</button></div>
+<div id="editor" hidden>
+<select id="profile" aria-label="Saved layout"><option value="0">Layout 1</option><option value="1">Layout 2</option><option value="2">Layout 3</option><option value="export">Export layout…</option><option value="import">Import layout…</option></select>
+<input hidden id="upload" type="file" accept=".json,application/json">
+<select id="part" aria-label="Control to edit"></select>
+<input id="size" type="range" min="60" max="170" step="5" aria-label="Control size">
+<button id="hide">Hide</button><button id="restore">Reset</button>
+<button id="cancel">Cancel</button><button id="save">Save</button>
+</div>
+<div id="surface"></div>
+</div>
+<script src="/layout.js"></script>
+<script type="module" src="/app.js"></script>
+</body></html>

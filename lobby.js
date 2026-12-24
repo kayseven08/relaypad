@@ -1,0 +1,48 @@
+import {randomBytes} from 'node:crypto'
+import QR from 'qrcode-terminal/vendor/QRCode/index.js'
+
+function pair(remote){
+  const token=randomBytes(16).toString('hex')
+  const code=new QR(-1,1)
+  code.addData(remote+'/#'+token)
+  code.make()
+  return {token,qr:code.modules,phone:null,last:0}
+}
+
+
+export function createLobby(remote,bridge,keyboard,send){
+  const players=bridge.slots.map(()=>pair(remote))
+  function reset(slot,renew=false){
+    const player=players[slot]
+    const old=player.phone
+    player.phone=null
+    bridge.disconnect(slot,send)
+    old?.close()
+    keyboard.input(null,slot)
+    if(renew)players[slot]=pair(remote)
+  }
+  function connect(ws){
+    const timeout=setTimeout(()=>ws.terminate(),3000)
+    ws.once('message',(msg,binary)=>{
+      clearTimeout(timeout)
+      const slot=players.findIndex(p=>p.token===msg.toString())
+      if(binary||slot<0)return ws.close(4003)
+      const player=players[slot]
+      if(player.phone)return ws.close(4009)
+      player.phone=ws
+      player.last=Date.now()
+      ws.on('close',()=>{if(players[slot].phone===ws)reset(slot)})
+      ws.on('message',(frame,isBinary)=>{
+        if(players[slot].phone!==ws)return
+        if(!isBinary||!bridge.input(frame,slot))return ws.terminate()
+        player.last=Date.now()
+        keyboard.input(frame,slot)
+      })
+      ws.send('ready:'+slot)
+    })
+  }
+  function expire(now){
+    players.forEach((p,i)=>{if(p.phone && now-p.last>750)reset(i)})
+  }
+  return {players,connect,reset,expire}
+}

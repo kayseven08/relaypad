@@ -1,0 +1,120 @@
+import {icon} from './icons.js'
+import http from 'node:http'
+import https from 'node:https'
+import {readFileSync as read} from 'node:fs'
+import {networkInterfaces} from 'node:os'
+import {createLobby} from './lobby.js'
+import {createSocket} from 'node:dgram'
+import {Keyboard} from './keyboard.js'
+import {existsSync} from 'node:fs'
+import {hostname} from 'node:os'
+import {spawnSync} from 'node:child_process'
+import {WebSocketServer} from 'ws'
+import {Bridge} from './dsu.js'
+
+const {CERT,KEY,LAN_IP,PORT=8080,KEYBOARD}=process.env
+const loop='127.0.0.1', bridge=new Bridge()
+const udp=createSocket('udp4')
+const send=(b,p)=>udp.send(b,p,loop)
+udp.on('message',(b,r)=>bridge.request(b,r.port,send))
+
+const addresses=Object.entries(networkInterfaces()).flatMap(([name,list])=>
+  list.filter(a=>a.family==='IPv4'&&!a.internal).map(a=>{
+    const lan=/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(a.address)
+    return {address:a.address,priority:(lan?2:0)+(/^en[0-9]+$/.test(name)?1:0)}
+  })).sort((a,b)=>b.priority-a.priority).map(a=>a.address)
+const ip=LAN_IP||addresses[0]||loop
+const scheme=CERT||KEY?'https':'http'
+const local=scheme+'://'+loop+':'+PORT
+const remote=scheme+'://'+ip+':'+PORT
+const keyboard=new Keyboard()
+const localName=process.platform==='darwin' && spawnSync('/usr/sbin/scutil',['--get','LocalHostName'],{encoding:'utf8'}).stdout?.trim()
+const alias=scheme+'://'+(localName||hostname().split('.')[0]).toLowerCase()+'.local:'+PORT
+if(KEYBOARD==='1')keyboard.select('generic')
+if(KEYBOARD==='hollow')keyboard.select('hollow')
+const lobby=createLobby(remote,bridge,keyboard,send)
+const {players}=lobby
+const scannerAssets=new Map([
+  ['','index.html'],['index.html','index.html'],['target.js','target.js'],
+  ['scan.js','scan.js'],['sw.js','sw.js'],['manifest.webmanifest','manifest.webmanifest']
+])
+const scannerIcons=new Map([192,512].map(n=>['icon-'+n+'.png',icon(n)]))
+function serve(req,res){
+  const origin=scheme+'://'+req.headers.host
+  const admin=req.socket.remoteAddress===loop && origin===local
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('X-Frame-Options','DENY')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' "+origin.replace(/^http/,'ws'))
+  if(origin===remote||admin||origin===alias){
+    if(req.url==='/scan'||(req.url==='/' && origin===alias))
+      return res.writeHead(302,{Location:'/scan/'}).end()
+    if(req.url.startsWith('/scan/')){
+      const asset=req.url.slice(6)
+      if(scannerIcons.has(asset)){
+        res.setHeader('Content-Type','image/png')
+        return res.end(scannerIcons.get(asset))
+      }
+      const name=scannerAssets.get(asset)
+      const filename=asset==='jsQR.js'?'node_modules/jsqr/dist/jsQR.js':name && 'scanner/'+name
+      if(filename && existsSync(filename)){
+        const type=filename.endsWith('.js')?'text/javascript':filename.endsWith('.webmanifest')?'application/manifest+json':'text/html'
+        res.setHeader('Content-Type',type+'; charset=utf-8')
+        return res.end(read(filename))
+      }
+    }
+    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|hollow|multi|hid)$/.test(req.url)){
+      keyboard.select(req.url.split('/').pop())
+      return res.end('ok')
+    }
+    const file={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/layout.js':['layout.js','text/javascript'],'/style.css':['style.css','text/css']}[req.url]
+    if(Array.isArray(file)){
+      res.setHeader('Content-Type',file[1]+'; charset=utf-8')
+      return res.end(read('public/'+file[0]))
+    }
+    const match=/^\/(status|reset)(?:\/([0-3]))?$/.exec(req.url)
+    const slot=Number(match?.[2]??0)
+    if(admin && match?.[1]==='status'){
+      const {token,qr}=players[slot]
+      const online=players.map(p=>!!p.phone)
+      res.setHeader('Content-Type','application/json')
+      return res.end(JSON.stringify({remote,slot,online,token,qr,scanner:alias+'/scan/',mode:keyboard.mode,output:keyboard.status,clients:bridge.peers.size,state:bridge.slots[slot].state?.toString('base64')}))
+    }
+    if(admin && match?.[1]==='reset' && req.method==='POST' && req.headers.origin===local){
+      lobby.reset(slot,true)
+      return res.end('ok')
+    }
+  }
+  res.writeHead(404).end()
+}
+const server=scheme==='https'?https.createServer({cert:read(CERT),key:read(KEY)},serve):http.createServer(serve)
+const sockets=new WebSocketServer({server,maxPayload:128})
+sockets.on('connection',(ws,req)=>{
+  ws.on('error',()=>ws.terminate())
+  if(req.headers.origin!==scheme+'://'+req.headers.host || ![remote,local].includes(req.headers.origin)||req.url!=='/pad')return ws.close(4003)
+  lobby.connect(ws)
+})
+setInterval(()=>{
+  const now=Date.now()
+  lobby.expire(now)
+  bridge.tick(send)
+},8)
+function stop(){
+  for(let i=0;i<players.length;i++)lobby.reset(i)
+  keyboard.select('off')
+  process.exit(0)
+}
+process.once('SIGINT',stop)
+process.once('SIGTERM',stop)
+if(process.env.RELAYPAD_DESKTOP==='1'){
+  process.stdin.once('end',stop)
+  process.stdin.resume()
+}
+function startupError(err){
+  console.error('Relaypad:',err.message)
+  process.exit(1)
+}
+udp.on('error',startupError)
+server.on('error',startupError)
+udp.bind(26760,loop,()=>{
+  server.listen(Number(PORT),'0.0.0.0',()=>console.log('Manager',local,'\nController network',remote))
+})
