@@ -1,10 +1,10 @@
 # Relaypad
 
-Use up to four phones as controllers on one Mac. Each player scans their own QR code, and the Mac forwards inputs to DSU clients or to a game with keyboard bindings. The phone connects directly to the manager over the local network.
+Use up to four phones as controllers on one Mac. Each player scans their own QR code, and the Mac forwards inputs to DSU clients or to a game with keyboard bindings. The phone connects directly to the manager over the local network. Install the manager application from releases and follow the instructions below.
 
 ## Start on a Mac
 
-**Desktop build** — Open [Relaypad.app](dist/Relaypad.app) in Finder. The local Apple Silicon build includes Node, the manager window, web assets and a compiled keyboard helper. It targets macOS 14 or newer. Leave the window open during play. Closing it stops the bridge. The generated files live in `dist/` and are excluded from version control.
+**Desktop build** — Open Relaypad.app in Finder. The local Apple Silicon build includes Node, the manager window, web assets and a compiled keyboard helper. It targets macOS 14 or newer. Leave the window open during play. Closing it stops the bridge. The generated files live in `dist/` and are excluded from version control.
 
 **From source** — Install Node.js 22.15 or later, then run the following commands in the project directory.
 
