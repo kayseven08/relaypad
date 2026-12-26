@@ -111,7 +111,7 @@ function serve(req,res){
         return res.end(read(filename))
       }
     }
-    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|hollow|multi|ryujinx|hid)$/.test(req.url)){
+    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|hollow|multi|ryujinx4?|hid)$/.test(req.url)){
       keyboard.select(req.url.split('/').pop())
       return res.end('ok')
     }

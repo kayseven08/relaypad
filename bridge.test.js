@@ -251,3 +251,16 @@ test('touch near a button uses the nearest visible target and respects edit mode
   tap(265,4)
   assert.equal(bridge.slots[0].state[1],0)
 })
+
+test('each control clicks once on contact and again after release',()=>{
+  const {controls,events,pulses}=openPad()
+  for(const [i,el] of Array.from(controls).entries()){
+    const e={preventDefault(){},pointerId:i,clientX:50,clientY:50}
+    for(let n=0;n<2;n++){
+      el.onpointerdown(e)
+      el.onpointerdown(e)
+      events.pointerup(e)
+      assert.equal(pulses.length,2*i+n+1)
+    }
+  }
+})

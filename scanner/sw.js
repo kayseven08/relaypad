@@ -1,7 +1,7 @@
 // Only immutable public UI assets belong here. Never cache manager replies or pairing URLs.
 const root=new URL('./',self.location.href)
 const prefix='relaypad-scan:'+root.pathname+':'
-const name=prefix+'local-v4'
+const name=prefix+'local-v5'
 const assets=['./','scan.js','target.js','jsQR.js','manifest.webmanifest','icon-192.png','icon-512.png']
   .map(file=>new URL(file,root).href)
 

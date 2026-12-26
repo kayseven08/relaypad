@@ -48,7 +48,7 @@ Use one Mac manager and one Worker for the whole game. Each phone needs a differ
 1. Set **Standard mode** once, before pairing anyone. The Worker URL and host key stay in the manager while you switch tabs.
 2. On each free tab, open **Play over the internet**, create the invite and privately send the matching player link. Leave the earlier slots sharing. Never send the host key.
 3. Look for **Invited** while someone is joining, **Online** for a connected internet player and **Local** for a direct connection. Check that a button press lights up only that player's preview. **Stop sharing** affects the selected player.
-4. Choose **Ryujinx keys (5P)** for up to five Ryujinx players, **Multiplayer keys** for up to four shared-keyboard players, or configure the DSU slots below. The game must support the number of players you want. Share the game screen and audio separately if friends are elsewhere.
+4. Choose **Ryujinx keys (4P)** or **Ryujinx keys (5P)** for up to five Ryujinx players, **Multiplayer keys** for up to four shared-keyboard players, or configure the DSU slots below. The game must support the number of players you want. Share the game screen and audio separately if friends are elsewhere.
 
 ### Session controls and privacy
 
@@ -66,7 +66,7 @@ Keyboard presets send keystrokes to the foreground app. Only invite trusted play
 | Game support | Manager setting | Game configuration |
 | --- | --- | --- |
 | DSU or Cemuhook | Mac output **Off** | Add `127.0.0.1` UDP `26760`. Map players 1–4 to slots 0–3. P5 uses UDP 26761, slot 0. |
-| Ryujinx local multiplayer | **Ryujinx keys (5P)** | Install the bindings below for four or five players. |
+| Ryujinx local multiplayer | **Ryujinx keys (4P)** or **(5P)** | Install the bindings below for four or five players. |
 | Hollow Knight with default keyboard bindings | **Hollow Knight keys** | Focus the game. Use Player 1. |
 | Other keyboard games | **Generic keys** | Map the game to the Player 1 bindings below. |
 | Shared-keyboard local multiplayer | **Multiplayer keys** | Assign the four sets of bindings below in the game. |
@@ -79,9 +79,15 @@ Only grant this permission on a trusted setup. Keyboard events go to whichever a
 
 ### Ryujinx local multiplayer on macOS
 
-1. Quit Ryujinx completely before changing settings. In the Mac manager choose **Ryujinx keys (5P)**, expand **Ryujinx keyboard setup**, select four or five players and click **Back up & install profiles**. Click **Check settings** to verify the files.
-2. Open Ryujinx and inspect each player in Input settings. All use the same physical **Keyboard** and **Pro Controller** type. Each should have a distinct profile such as `Relaypad-Player1` or `Relaypad-Player2`. If your Ryujinx version shows the default profile, select and load the matching named profile for each player, then apply the changes. Pair each phone with its own tab and focus the game.
-3. In Smash, press A on each phone to join. D-pad or left stick produces digital movement. A/B/X/Y send the corresponding Switch buttons, L1 sends L (grab), R1 sends ZR (shield), and Start sends +. Right stick, analog tilt, and other buttons are unbound. The preset assumes a US keyboard layout.
+1. Quit Ryujinx. Choose **Ryujinx keys (4P)** in the Mac manager for up to four players. Choose **Ryujinx keys (5P)** when adding a fifth phone.
+2. Expand **Ryujinx keyboard setup** and click **Check settings** to review conflicts. **Back up & install profiles** disables Ryujinx shortcuts that use controller keys, which can include pause, mute, VSync, screenshots and showing the UI. It removes Handheld input and any previous Relaypad P5 assignment when switching to 4P. Reinstall whenever you switch player counts. Click **Check settings** again to verify.
+3. Open Ryujinx. Each player uses **Keyboard** and **Pro Controller** with a separate profile such as `Relaypad-4P-Player1`. If your version shows the default profile, load the matching named profile for each player and apply. Pair each phone to its own slot and focus the game.
+
+**4P** has 24 independent inputs per player. Both sticks have four digital directions and a click each. The D-pad has four separate directions. A/B/X/Y map directly, L1/R1 send L/R, L2/R2 send ZL/ZR, Start sends + and Select sends −. For Smash, press A to join and use R2 for ZR.
+
+**5P** shares D-pad and left-stick movement within each player. P1–P4 retain right-stick directions. P5 retains R3 but has no right-stick movement. All players keep separate keys.
+
+These presets assume a US keyboard layout. Some extended function keys may be intercepted by macOS. Home, touchpad, motion and analog tilt are outside these keyboard profiles.
 
 Check movement and A individually to detect a duplicate mapping.
 
@@ -133,7 +139,7 @@ Offline mode accepts phones on the selected local subnet and disables connection
 
 Rapid taps on the playfield send separate presses without requesting browser zoom. Touches just outside a button can activate the closest visible button within 10 CSS pixels. Layout editing uses exact positions.
 
-Tap **Haptics** to cycle Light, Firm and Off on browsers with the Vibration API. A button press or a new D-pad direction produces a short pulse. Holding a button keeps its input active without buzzing repeatedly. Edit mode stays silent. Feedback preferences are stored locally per browser origin.
+Tap **Haptics** to cycle Light, Firm and Off on browsers with the Vibration API. A button press, a new D-pad direction, or first contact with either stick or the touchpad produces a short pulse. Lift and tap again for another click. Holding a button keeps its input active without buzzing repeatedly. Edit mode stays silent. Feedback preferences are stored locally per browser origin.
 
 On touch devices exposing Safari’s switch control, Relaypad attempts a single system tick with On and Off settings. Browser and device settings can suppress it. **Visual only** means the browser exposes neither method. This is local input feedback. The game does not send rumble through these presets.
 

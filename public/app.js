@@ -36,7 +36,7 @@ function manager(){
   async function configureRyu(action){
     const out=$('#ryuResult')
     try{
-      const result=await fetch('/ryujinx/'+action+'/'+$('#ryuCount').value,{method:'POST'})
+      const result=await fetch('/ryujinx/'+action+'/'+($('#mode').value==='ryujinx4'?4:5),{method:'POST'})
       out.textContent=await result.text()
     }catch{out.textContent='Could not reach the Mac manager.'}
   }
@@ -117,7 +117,7 @@ function manager(){
     }catch{alert('Could not change output mode')}
     finally{pending=false}
   }
-  $('#mode').onchange=selectMode
+  $('#mode').onchange=()=>{ $('#ryuResult').textContent=''; selectMode() }
   $('#retry').onclick=selectMode
   async function poll(){
     try{
@@ -143,7 +143,9 @@ function manager(){
       $('#stopShare').textContent='Stop sharing P'+(slot+1)
       $('#pairTitle').textContent=(link?'Invite Player ':'Pair Player ')+(slot+1)
       $('#shareResult').textContent=shareError||s.internet?.status||(s.network.offline?'Uncheck Offline mode in Network settings and click Apply.':'')
-      $('#ryu').hidden=s.mode!=='ryujinx'
+      const four=s.mode==='ryujinx4'
+      $('#ryu').hidden=!four && s.mode!=='ryujinx'
+      $('#ryuInfo').textContent=four?'4P · Separate D-pad and both sticks for every player.':'5P · D-pad mirrors left stick. P5 has no right-stick movement.'
       const identity=link?.invite||s.token
       if(token!==identity){
         $('canvas').style.visibility='visible'
@@ -177,7 +179,8 @@ function manager(){
       $('#clients').textContent=s.clients
       if(!pending && document.activeElement!==$('#mode'))$('#mode').value=s.mode
       const keys=['Arrows · Z X C V','WASD · F G H R','IJKL · U O P ;','8456 · 1 2 3 7']
-      const hint=s.mode==='ryujinx'?'L1 grab · R1 shield · Start +':
+      const hint=four&&slot===4?'P1–4 only':
+        four||s.mode==='ryujinx'?'L1/R1 → L/R · L2/R2 → ZL/ZR · Start/Select → +/−':
         s.mode==='multi'&&slot===4?'P1–4 only':
         s.mode==='multi'?'P'+(slot+1)+' movement · A B X Y → '+keys[slot]:
         s.mode==='hollow'?'P1 only · A jump, X attack, R1 dash, B focus':
@@ -410,7 +413,7 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
       pointers.set(e.pointerId,{i,j,el,directions:i<4?[i]:[]})
       if(i>=18)move(e)
       send()
-      if(!held && i<18)tap()
+      if(!held)tap()
     }
     el.onpointermove=move
     el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>release(e.pointerId)

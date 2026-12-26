@@ -97,10 +97,10 @@ test('scan all five QR codes, reject duplicate and revoked links, isolate timeou
   assert.deepEqual(bridge.slots.map(p=>p.state?.[0]),[undefined,2,undefined,4])
 })
 
-import {bindings,controllers} from './bindings.js'
+import {bindings,bindingsFor,controllers} from './bindings.js'
 
 test('Ryujinx uses distinct names and key codes for five players',()=>{
-  for(const index of [0,1])assert.equal(new Set(bindings.flat().map(pair=>pair[index])).size,55)
+  for(const index of [0,1])assert.equal(new Set(bindings.flat().map(pair=>pair[index])).size,96)
   assert.equal(controllers(4).length,4)
   assert.equal(controllers(5)[4].player_index,'Player5')
 })
@@ -120,4 +120,37 @@ test('Ryujinx keeps four players held when P5 disconnects',{skip:process.platfor
   assert.equal(states[4].length,25)
   assert.deepEqual(states[5],states[3])
   assert.deepEqual(states[4].filter(k=>!states[5].includes(k)),[76,83,88,92,82].sort((a,b)=>a-b))
+})
+
+for(const count of [4,5])test('Ryujinx '+count+'P routes each button and axis to the installed profile',{skip:process.platform!=='darwin'},()=>{
+  const keyboard=new Keyboard()
+  keyboard.mode=count===4?'ryujinx4':'ryujinx'
+  keyboard.status='Keyboard ready'
+  let input=''
+  keyboard.child={stdin:{write:line=>input+=line}}
+  const rows=bindingsFor(count)
+  const codes=new Map(rows.flat().map(([name,code])=>[name,Number(code)]))
+  const expected=[]
+  for(const [slot,pad] of controllers(count).entries()){
+    const {left_joycon:l,right_joycon:r,left_joycon_stick:a,right_joycon_stick:b}=pad
+    const dirs=['left','down','right','up']
+    const names=[...dirs.map(d=>count===4?l['dpad_'+d]:a['stick_'+d]),
+      r.button_plus,b.stick_button,a.stick_button,l.button_minus,
+      r.button_x,r.button_a,r.button_b,r.button_y,r.button_r,l.button_l,r.button_zr,l.button_zl,
+      ...[a,b].flatMap(stick=>dirs.map(d=>stick['stick_'+d]))]
+    names.forEach((name,i)=>{
+      const frame=[0,0,0,0,128,128,128,128]
+      if(i<16)frame[i>>3]=128>>(i%8)
+      else frame[(i<20?4:6)+i%2]=i%4<2?0:255
+      keyboard.input(frame,slot)
+      expected.push(slot===4&&i>=20?[]:[codes.get(name)])
+    })
+    keyboard.input(null,slot)
+    expected.push([])
+  }
+  if(count===4)keyboard.input([255,255,0,0,0,0],4)
+  const args=rows.map(row=>row.map(([,code])=>code).join(','))
+  const result=spawnSync('swift',['keys.swift','--dry-run',...args,keyboard.mode],{input,encoding:'utf8'})
+  assert.equal(result.status,0,result.stderr)
+  assert.deepEqual(result.stdout.trim().split('\n').map(line=>JSON.parse(line)),expected)
 })

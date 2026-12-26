@@ -1,6 +1,8 @@
-import {bindings} from './bindings.js'
+import {bindingsFor} from './bindings.js'
 import {gamepadReport} from './report.js'
 import {spawn} from 'node:child_process'
+
+const playerCounts={ryujinx4:4,ryujinx:5}
 
 export class Keyboard {
   mode='off'
@@ -25,7 +27,7 @@ export class Keyboard {
     const helper=process.env.RELAYPAD_KEYS
     const program=hid?'./relaypad-hid':helper||'swift'
     const args=hid?[]:helper?[mode]:['keys.swift',mode]
-    if(mode==='ryujinx')args.splice(args.length-1,0,...bindings.map(row=>row.map(([,code])=>code).join(',')))
+    if(playerCounts[mode])args.splice(args.length-1,0,...bindingsFor(playerCounts[mode]).map(row=>row.map(([,code])=>code).join(',')))
     const child=spawn(program,args,{stdio:['pipe','pipe','inherit']})
     this.child=child
     child.stdout.once('data',()=>{
@@ -44,7 +46,8 @@ export class Keyboard {
       : 'Output stopped · check terminal output'))
   }
   input(frame,slot=0){
-    if(slot!==0 && this.mode!=='ryujinx' && !(this.mode==='multi' && slot<4))return
+    const count=playerCounts[this.mode]
+    if(slot>=(count??(this.mode==='multi'?4:1)))return
     if(!this.child || !this.status.includes(' ready'))return
     const stream=this.child.stdin
     if(stream.writableNeedDrain){
@@ -54,6 +57,8 @@ export class Keyboard {
     }
     if(this.mode==='hid')return stream.write(gamepadReport(frame))
     const values=frame?[frame[0],frame[1],frame[4],frame[5]]:[0,0,128,128]
-    stream.write([...values,slot].join(' ')+'\n')
+    values.push(slot)
+    if(count)values.push(frame?.[6]??128,frame?.[7]??128)
+    stream.write(values.join(' ')+'\n')
   }
 }

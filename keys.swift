@@ -10,7 +10,6 @@ guard testing || requestKeyboardAccess() else {
     fputs("Keyboard mode requires macOS Accessibility access for the launching app.\n", stderr)
     exit(77)
 }
-if !testing { FileHandle.standardOutput.write(Data("ready\n".utf8)) }
 var held = Set<CGKeyCode>()
 func update(_ next: Set<CGKeyCode>) {
     for key in held.symmetricDifference(next) {
@@ -31,29 +30,38 @@ let shared: [[CGKeyCode]] = [
     [21,23,22,28,20,18,19,26]
 ]
 let multi = CommandLine.arguments.last == "multi"
-let ryujinx = CommandLine.arguments.last == "ryujinx"
-let rows = CommandLine.arguments.dropLast().suffix(5).map { row in
+let four = CommandLine.arguments.last == "ryujinx4"
+let ryujinx = four || CommandLine.arguments.last == "ryujinx"
+let rows = CommandLine.arguments.dropLast().suffix(four ? 4 : 5).map { row in
     row.split(separator: ",").compactMap { CGKeyCode($0) }
 }
-if ryujinx && (rows.count != 5 || rows.contains(where: { $0.count != 11 })) { exit(64) }
-let ryujinxBits = [0,1,2,3,4,8,9,10,11,13,12]
+if ryujinx && rows.map({ $0.count }) != (four ? [24,24,24,24] : [20,20,20,20,16]) { exit(64) }
+if !testing { FileHandle.standardOutput.write(Data("ready\n".utf8)) }
+// Start, X A B Y, L R ZL ZR, Select, L3 R3
+let ryujinxBits = [4,8,9,10,11,13,12,15,14,7,6,5]
 var players = Array(repeating: Set<CGKeyCode>(), count: ryujinx ? rows.count : shared.count)
 signal(SIGINT, SIG_IGN)
 signal(SIGTERM, SIG_IGN)
 while let line = readLine() {
     let data = line.split(separator: " ").compactMap { Int($0) }
-    guard data.count == 5, players.indices.contains(data[4]) else { continue }
+    guard data.count == (ryujinx ? 7 : 5), players.indices.contains(data[4]) else { continue }
     let slot = data[4]
     let keys = ryujinx ? rows[slot] : (multi ? shared[slot] : solo)
     var next = Set<CGKeyCode>()
-    for i in keys.indices {
-        let bit = ryujinx ? ryujinxBits[i] : (multi && i >= 4 ? i + 4 : i)
-        if data[bit/8] & (128 >> (bit%8)) != 0 { next.insert(keys[i]) }
+    for i in 0..<(ryujinx ? 16 : keys.count) {
+        let bit = ryujinx && i >= 4 ? ryujinxBits[i-4] : (multi && i >= 4 ? i + 4 : i)
+        if data[bit/8] & (128 >> (bit%8)) != 0 { next.insert(keys[four && i < 4 ? 20+i : i]) }
     }
     if data[2] < 80 { next.insert(keys[0]) }
     if data[2] > 176 { next.insert(keys[2]) }
     if data[3] < 80 { next.insert(keys[1]) }
     if data[3] > 176 { next.insert(keys[3]) }
+    if ryujinx && keys.count >= 20 {
+        if data[5] < 80 { next.insert(keys[16]) }
+        if data[5] > 176 { next.insert(keys[18]) }
+        if data[6] < 80 { next.insert(keys[17]) }
+        if data[6] > 176 { next.insert(keys[19]) }
+    }
     players[slot] = next
     let combined = players.reduce(Set<CGKeyCode>()) { $0.union($1) }
     if testing { print(combined.sorted()) } else { update(combined) }

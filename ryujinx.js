@@ -3,7 +3,7 @@ import {homedir} from 'node:os'
 import {join,dirname,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {spawnSync} from 'node:child_process'
-import {controllers} from './bindings.js'
+import {controllers,bindingsFor} from './bindings.js'
 
 const standard=join(homedir(),'Library/Application Support/Ryujinx/Config.json')
 const read=file=>readFileSync(file,'utf8')
@@ -16,15 +16,24 @@ function matches(actual,expected){
 function plan(count,path){
   if(![4,5].includes(count))throw Error('Choose 4 or 5 players.')
   return controllers(count).map(pad=>{
-    const profile_name='Relaypad-'+pad.player_index
+    const profile_name='Relaypad-'+count+'P-'+pad.player_index
     const assignment={player_index:pad.player_index,enable_dynamic_input_swap:false,
       devices:[{type:'Keyboard',id:'0',profile_name}]}
     return {pad,assignment,file:join(dirname(path),'profiles','keyboard',profile_name+'.json')}
   })
 }
+function conflicts(config,count){
+  const keys=new Set(bindingsFor(count).flat().map(([key])=>key))
+  return Object.entries(config.hotkeys??{}).filter(([,key])=>keys.has(key))
+}
+function staleFifth(config,count){
+  return count===4 && config.player_input_assignments?.some(p=>p.player_index==='Player5' &&
+    p.devices?.some(d=>/^Relaypad-(5P-)?Player5$/.test(d.profile_name)))
+}
 export function check(count,path=standard){
   const config=JSON.parse(read(path))
-  const errors=[]
+  const errors=conflicts(config,count).map(([action,key])=>'shortcut '+action+' ('+key+')')
+  if(staleFifth(config,count))errors.push('Relaypad Player5 still active')
   for(const {pad,assignment,file} of plan(count,path)){
     const id=pad.player_index
     const inputs=config.input_config?.filter(p=>p.player_index===id)??[]
@@ -41,7 +50,9 @@ export function install(count,path=standard){
   const original=read(path),config=JSON.parse(original)
   if(!Array.isArray(config.input_config))throw Error('Expected Ryujinx input_config')
   const plans=plan(count,path)
-  const other=p=>p.player_index!=='Handheld'&&!plans.some(x=>x.pad.player_index===p.player_index)
+  for(const [action] of conflicts(config,count))config.hotkeys[action]='Unbound'
+  const removeFifth=staleFifth(config,count)
+  const other=p=>!(removeFifth && p.player_index==='Player5')&&p.player_index!=='Handheld'&&!plans.some(x=>x.pad.player_index===p.player_index)
   config.input_config=[...plans.map(x=>x.pad),...config.input_config.filter(other)]
   config.player_input_assignments=[...plans.map(x=>x.assignment),...(config.player_input_assignments??[]).filter(other)]
   const suffix='.relaypad-'+Date.now()

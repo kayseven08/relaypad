@@ -76,7 +76,7 @@ test('Ryujinx install repairs stale assignments and creates distinct, backed-up 
   const dir=mkdtempSync(join(tmpdir(),'relaypad-ryu-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const path=join(dir,'Config.json')
-  const original=JSON.stringify({other:123,input_config:[{player_index:'Player1'},{player_index:'Handheld'}],
+  const original=JSON.stringify({other:123,hotkeys:{pause:"F5",exit:"Escape"},input_config:[{player_index:'Player1'},{player_index:'Handheld'}],
     player_input_assignments:[{player_index:'Player1',devices:[{type:'Keyboard',id:'0',profile_name:null}]}]})
   writeFileSync(path,original)
   assert.ok(check(5,path).length)
@@ -88,6 +88,12 @@ test('Ryujinx install repairs stale assignments and creates distinct, backed-up 
   assert.equal(result.input_config.length,5)
   assert.equal(new Set(result.player_input_assignments.map(p=>p.devices[0].profile_name)).size,5)
   assert.equal(new Set(result.input_config.map(p=>p.left_joycon_stick.stick_up)).size,5)
+  assert.deepEqual(result.hotkeys,{pause:'Unbound',exit:'Escape'})
+  install(4,path)
+  assert.deepEqual(check(4,path),[])
+  const four=JSON.parse(readFileSync(path))
+  assert.equal(four.input_config.length,4)
+  assert.equal(four.player_input_assignments.length,4)
   result.player_input_assignments.pop()
   writeFileSync(path,JSON.stringify(result))
   assert.deepEqual(check(5,path),['Player5 assignment'])
