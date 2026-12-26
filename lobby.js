@@ -10,14 +10,17 @@ function pair(remote){
 }
 
 
-export function createLobby(remote,bridge,keyboard,send){
-  const players=bridge.slots.map(()=>pair(remote))
+export function createLobby(remote,bridge,keyboard,send,extra=[]){
+  const routes=[{bridge,send},...extra].flatMap(({bridge,send})=>
+    bridge.slots.map((pad,index)=>({bridge,send,index,pad})))
+  const players=routes.map(()=>pair(remote))
   function reset(slot,renew=false){
     const player=players[slot]
     const old=player.phone
     player.phone=null
     player.rtt=null
-    bridge.disconnect(slot,send)
+    const route=routes[slot]
+    route.bridge.disconnect(route.index,route.send)
     old?.close()
     keyboard.input(null,slot)
     if(renew)players[slot]=pair(remote)
@@ -41,7 +44,7 @@ export function createLobby(remote,bridge,keyboard,send){
       ws.on('close',()=>{if(players[slot].phone===ws)reset(slot)})
       ws.on('message',(frame,isBinary)=>{
         if(players[slot].phone!==ws)return
-        if(!isBinary||!bridge.input(frame,slot))return ws.terminate()
+        if(!isBinary||!routes[slot].bridge.input(frame,routes[slot].index))return ws.terminate()
         player.last=Date.now()
         keyboard.input(frame,slot)
       })
@@ -63,5 +66,5 @@ export function createLobby(remote,bridge,keyboard,send){
     remote=address
     players.forEach((_,i)=>reset(i,true))
   }
-  return {players,connect,reset,expire,measure,changeAddress}
+  return {players,routes,connect,reset,expire,measure,changeAddress}
 }

@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto'
 
 const version=0x100000, info=version+1, data=version+2
 const id=randomBytes(4)
-const macs=Array.from({length:4},(_,i)=>Buffer.from([2,82,69,76,65,89+i]))
+
 
 export function packet(type, body, magic='DSUS'){
   const b=Buffer.alloc(20+body.length)
@@ -19,7 +19,10 @@ export function packet(type, body, magic='DSUS'){
 
 export class Bridge {
   peers=new Map()
-  slots=macs.map(()=>({state:null,stamp:0n,count:0}))
+  constructor(offset=0,count=4){
+    this.macs=Array.from({length:count},(_,i)=>Buffer.from([2,82,69,76,65,89+offset+i]))
+    this.slots=this.macs.map(()=>({state:null,stamp:0n,count:0}))
+  }
 
   disconnect(slot,send,now=Date.now()){
     const pad=this.slots[slot]
@@ -39,7 +42,7 @@ export class Bridge {
     if(frame.length!==56)return false
     for(let i=32;i<56;i+=4)
       if(!(Math.abs(frame.readFloatLE(i))<=100000))return false
-    if(!pad.state || !frame.subarray(32,44).equals(pad.state.subarray(32,44)))
+    if(!pad.state || !frame.subarray(32).equals(pad.state.subarray(32)))
       pad.stamp=process.hrtime.bigint()/1000n
     pad.state=frame
     return true
@@ -47,9 +50,9 @@ export class Bridge {
   metadata(slot){
     const b=Buffer.alloc(12)
     b[0]=slot
-    if(this.slots[slot].state){
+    if(this.slots[slot]?.state){
       b.set([2,2,1],1)
-      macs[slot].copy(b,4)
+      this.macs[slot].copy(b,4)
       b[10]=0xef
     }
     return b
@@ -71,7 +74,7 @@ export class Bridge {
     if(type===data && msg.length===28){
       const flags=msg[20]
       const expiry=this.peers.get(port)??[0,0,0,0]
-      macs.forEach((mac,i)=>{
+      this.macs.forEach((mac,i)=>{
         if(flags===0 || (flags&1 && msg[21]===i) || (flags&2 && mac.equals(msg.subarray(22))))
           expiry[i]=now+5000
       })

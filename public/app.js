@@ -128,10 +128,13 @@ function manager(){
       }
       $('#health').textContent='●  Server online'
       $('#health').className='online'
+      $('#dsu').textContent='127.0.0.1:'+(slot===4?'26761 · slot 0':'26760 · slot '+slot)
       $('#clients').textContent=s.clients
       if(!pending && document.activeElement!==$('#mode'))$('#mode').value=s.mode
       const keys=['Arrows · Z X C V','WASD · F G H R','IJKL · U O P ;','8456 · 1 2 3 7']
-      const hint=s.mode==='multi'?'P'+(slot+1)+' movement · A B X Y → '+keys[slot]:
+      const hint=s.mode==='ryujinx'?'L1 grab · R1 shield · Start +':
+        s.mode==='multi'&&slot===4?'P1–4 only':
+        s.mode==='multi'?'P'+(slot+1)+' movement · A B X Y → '+keys[slot]:
         s.mode==='hollow'?'P1 only · A jump, X attack, R1 dash, B focus':
         s.mode==='generic'?'P1 only':''
       $('#output').textContent=s.output+(hint?' · '+hint:'')

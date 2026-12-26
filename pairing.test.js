@@ -59,10 +59,10 @@ import {Bridge} from './dsu.js'
 import {EventEmitter} from 'node:events'
 import jsQR from 'jsqr'
 
-test('scan all four QR codes, reject duplicate and revoked links, isolate timeouts',()=>{
+test('scan all five QR codes, reject duplicate and revoked links, isolate timeouts',()=>{
   const bridge=new Bridge()
   const remote='http://192.168.1.9:8080'
-  const lobby=createLobby(remote,bridge,{input(){}})
+  const lobby=createLobby(remote,bridge,{input(){}},undefined,[{bridge:new Bridge(4,1)}])
   function join(token){
     const ws=new EventEmitter()
     ws.send=message=>ws.reply=message
@@ -87,6 +87,7 @@ test('scan all four QR codes, reject duplicate and revoked links, isolate timeou
     ws.emit('message',frame,true)
     return ws
   })
+  assert.equal(lobby.routes[4].pad.state[0],5)
   const old=lobby.players[2].token
   lobby.reset(2,true)
   phones[2].emit('message',Buffer.alloc(56),true)
@@ -94,4 +95,29 @@ test('scan all four QR codes, reject duplicate and revoked links, isolate timeou
   lobby.players[0].last=0
   lobby.expire(Date.now())
   assert.deepEqual(bridge.slots.map(p=>p.state?.[0]),[undefined,2,undefined,4])
+})
+
+import {bindings,controllers} from './bindings.js'
+
+test('Ryujinx uses distinct names and key codes for five players',()=>{
+  for(const index of [0,1])assert.equal(new Set(bindings.flat().map(pair=>pair[index])).size,55)
+  assert.equal(controllers(4).length,4)
+  assert.equal(controllers(5)[4].player_index,'Player5')
+})
+
+test('Ryujinx keeps four players held when P5 disconnects',{skip:process.platform!=='darwin'},()=>{
+  const keyboard=new Keyboard()
+  keyboard.mode='ryujinx'
+  keyboard.status='Keyboard ready'
+  let input=''
+  keyboard.child={stdin:{write:line=>input+=line}}
+  for(let i=0;i<5;i++)keyboard.input([8,76,0,0,255,128],i)
+  keyboard.input(null,4)
+  const args=bindings.map(row=>row.map(([,code])=>code).join(','))
+  const result=spawnSync('swift',['keys.swift','--dry-run',...args,'ryujinx'],{input,encoding:'utf8'})
+  assert.equal(result.status,0,result.stderr)
+  const states=result.stdout.trim().split('\n').map(line=>JSON.parse(line))
+  assert.equal(states[4].length,25)
+  assert.deepEqual(states[5],states[3])
+  assert.deepEqual(states[4].filter(k=>!states[5].includes(k)),[76,83,88,92,82].sort((a,b)=>a-b))
 })

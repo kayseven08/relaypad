@@ -31,17 +31,23 @@ let shared: [[CGKeyCode]] = [
     [21,23,22,28,20,18,19,26]
 ]
 let multi = CommandLine.arguments.last == "multi"
-var players = Array(repeating: Set<CGKeyCode>(), count: 4)
+let ryujinx = CommandLine.arguments.last == "ryujinx"
+let rows = CommandLine.arguments.dropLast().suffix(5).map { row in
+    row.split(separator: ",").compactMap { CGKeyCode($0) }
+}
+if ryujinx && (rows.count != 5 || rows.contains(where: { $0.count != 11 })) { exit(64) }
+let ryujinxBits = [0,1,2,3,4,8,9,10,11,13,12]
+var players = Array(repeating: Set<CGKeyCode>(), count: ryujinx ? rows.count : shared.count)
 signal(SIGINT, SIG_IGN)
 signal(SIGTERM, SIG_IGN)
 while let line = readLine() {
     let data = line.split(separator: " ").compactMap { Int($0) }
     guard data.count == 5, players.indices.contains(data[4]) else { continue }
     let slot = data[4]
-    let keys = multi ? shared[slot] : solo
+    let keys = ryujinx ? rows[slot] : (multi ? shared[slot] : solo)
     var next = Set<CGKeyCode>()
     for i in keys.indices {
-        let bit = multi && i >= 4 ? i + 4 : i
+        let bit = ryujinx ? ryujinxBits[i] : (multi && i >= 4 ? i + 4 : i)
         if data[bit/8] & (128 >> (bit%8)) != 0 { next.insert(keys[i]) }
     }
     if data[2] < 80 { next.insert(keys[0]) }

@@ -13,10 +13,15 @@ import {WebSocketServer} from 'ws'
 import {Bridge} from './dsu.js'
 
 const {CERT,KEY,LAN_IP,PORT=8080,KEYBOARD}=process.env
-const loop='127.0.0.1', bridge=new Bridge()
-const udp=createSocket('udp4')
-const send=(b,p)=>udp.send(b,p,loop)
-udp.on('message',(b,r)=>bridge.request(b,r.port,send))
+const loop='127.0.0.1'
+function endpoint(port,bridge){
+  const udp=createSocket('udp4')
+  const send=(b,p)=>udp.send(b,p,loop)
+  udp.on('message',(b,r)=>bridge.request(b,r.port,send))
+  return {port,bridge,send,udp}
+}
+const primary=endpoint(26760,new Bridge())
+const fifth=endpoint(26761,new Bridge(4,1))
 
 const scheme=CERT||KEY?'https':'http'
 const local=scheme+'://'+loop+':'+PORT
@@ -30,7 +35,7 @@ const alias=scheme+'://'+(localName||hostname().split('.')[0]).toLowerCase()+'.l
 if(KEYBOARD==='1')keyboard.select('generic')
 if(KEYBOARD==='hollow')keyboard.select('hollow')
 const network=createNetwork({scheme,port:PORT,pinned:LAN_IP,hostedOrigin})
-const lobby=createLobby(network.remote||local,bridge,keyboard,send)
+const lobby=createLobby(network.remote||local,primary.bridge,keyboard,primary.send,[fifth])
 function updateNetwork(selection,offline,manual=false){
   const before=network.identity
   if(!network.refresh(selection,offline,manual))return false
@@ -80,7 +85,7 @@ function serve(req,res){
         return res.end(read(filename))
       }
     }
-    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|hollow|multi|hid)$/.test(req.url)){
+    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|hollow|multi|ryujinx|hid)$/.test(req.url)){
       keyboard.select(req.url.split('/').pop())
       return res.end('ok')
     }
@@ -89,7 +94,7 @@ function serve(req,res){
       res.setHeader('Content-Type',file[1]+'; charset=utf-8')
       return res.end(read('public/'+file[0]))
     }
-    const match=/^\/(status|reset)(?:\/([0-3]))?$/.exec(req.url)
+    const match=/^\/(status|reset)(?:\/([0-4]))?$/.exec(req.url)
     const slot=Number(match?.[2]??0)
     if(admin && match?.[1]==='status'){
       const {token,qr}=players[slot]
@@ -97,7 +102,7 @@ function serve(req,res){
       res.setHeader('Content-Type','application/json')
       return res.end(JSON.stringify({remote,slot,online,token,qr:remote?qr:null,scanner:alias+'/scan/',
         network:network.describe(),rtt:players[slot].rtt??null,
-        age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:bridge.peers.size,state:bridge.slots[slot].state?.toString('base64')}))
+        age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:lobby.routes[slot].bridge.peers.size,state:lobby.routes[slot].pad.state?.toString('base64')}))
     }
     if(admin && match?.[1]==='reset' && req.method==='POST' && req.headers.origin===local){
       lobby.reset(slot,true)
@@ -122,7 +127,7 @@ sockets.on('connection',(ws,req)=>{
 setInterval(()=>{
   const now=Date.now()
   lobby.expire(now)
-  bridge.tick(send)
+  for(const {bridge,send} of [primary,fifth])bridge.tick(send)
 },8)
 function stop(){
   for(let i=0;i<players.length;i++)lobby.reset(i)
@@ -139,8 +144,9 @@ function startupError(err){
   console.error('Relaypad:',err.message)
   process.exit(1)
 }
-udp.on('error',startupError)
+primary.udp.on('error',startupError)
+fifth.udp.on('error',startupError)
 server.on('error',startupError)
-udp.bind(26760,loop,()=>{
+primary.udp.bind(primary.port,loop,()=>fifth.udp.bind(fifth.port,loop,()=>{
   server.listen(Number(PORT),'0.0.0.0',()=>console.log('Manager',local,'\nController network',network.remote||'waiting for LAN'))
-})
+}))

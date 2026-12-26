@@ -1,6 +1,6 @@
 # Relaypad
 
-Turn up to four phones into controllers for one Mac. Each player scans a QR code and plays in a browser. Relaypad sends input to games through **DSU (Cemuhook)** or **macOS keyboard bindings**. It does not register a system-wide Xbox controller.
+Turn up to five phones into controllers for one Mac. Each player scans a QR code and plays in a browser. Relaypad sends input to games through **DSU (Cemuhook)** or **macOS keyboard bindings**. It does not register a system-wide Xbox controller.
 
 [Downloads](https://github.com/kayseven08/relaypad/releases) · [Release notes](RELEASE_NOTES.md) · [Offline play](#offline-play-and-travel) · [Cloudflare Pages](#deploy-to-cloudflare-pages) · [Build from source](#run-from-source)
 
@@ -13,13 +13,14 @@ You need an Apple Silicon Mac running macOS 14 or later, a phone with a modern b
 3. **Pair a phone.** Select **Player 1** and scan the QR code with the phone’s camera. Check that the phone shows **P1** and pressing **A** lights up the manager preview. To test without a phone, select **Open controller here**.
 4. **Configure the game** using the table below. For multiplayer, select a different player tab for each phone. A green dot marks a connected player.
 
-Tap **Exit** on the phone to free its slot. Choose **Disconnect P1 & renew link** on the Mac to revoke just that player’s link. Restarting the manager renews all four links.
+Tap **Exit** on the phone to free its slot. Choose **Disconnect P1 & renew link** on the Mac to revoke just that player’s link. Restarting the manager renews all five links.
 
 ## Choose the game input
 
 | Game support | Manager setting | Game configuration |
 | --- | --- | --- |
-| DSU or Cemuhook | Mac output **Off** | Add `127.0.0.1` UDP `26760`. Map players 1–4 to slots 0–3. |
+| DSU or Cemuhook | Mac output **Off** | Add `127.0.0.1` UDP `26760`. Map players 1–4 to slots 0–3. P5 uses UDP 26761, slot 0. |
+| Ryujinx local multiplayer | **Ryujinx keys (5P)** | Install the bindings below for four or five players. |
 | Hollow Knight with default keyboard bindings | **Hollow Knight keys** | Focus the game. Use Player 1. |
 | Other keyboard games | **Generic keys** | Map the game to the Player 1 bindings below. |
 | Shared-keyboard local multiplayer | **Multiplayer keys** | Assign the four sets of bindings below in the game. |
@@ -29,6 +30,15 @@ DSU stays active with every setting. The client count measures recent UDP subscr
 **Keyboard access** — Enable a keyboard preset and follow the macOS prompt. In System Settings → Privacy & Security, look for Accessibility or Device Control and Data Access. Allow the app named by macOS. If missing, use the add button to select Relaypad or the terminal app running the source server. Click **Retry output**. The source version requires Swift Command Line Tools for keys. The packaged app includes the compiled helper.
 
 Only grant this permission on a trusted setup. Keyboard events go to whichever app is in front. Switch Mac output off before switching away from the game.
+
+### Ryujinx local multiplayer on macOS
+
+1. Quit Ryujinx. From the source directory run `node ryujinx.js 5` or `node ryujinx.js 4`. The script backs up `~/Library/Application Support/Ryujinx/Config.json` alongside the original, replaces the selected players’ bindings and removes Handheld input. For a custom config, append its path as a quoted argument. To undo, quit Ryujinx and copy the printed backup over Config.json.
+2. Pair each phone with its own player tab. Choose **Ryujinx keys (5P)** and allow keyboard access. In Ryujinx, check that each player has Keyboard and Pro Controller selected. Keep the game focused.
+3. In Smash, press A on each phone to join. D-pad or left stick produces digital movement. A/B/X/Y send the corresponding Switch buttons, L1 sends L (grab), R1 sends ZR (shield), and Start sends +. Right stick, analog tilt, and other buttons are unbound. The preset assumes a US keyboard layout.
+
+Ryujinx uses [Cemuhook for motion](https://docs.ryujinx.app/guides/setup-guide/). Zero DSU clients is normal with this keyboard preset. Check per-game input overrides if the global bindings do not appear.
+
 
 | Preset | Movement | A | B | X | Y |
 | --- | --- | --- | --- | --- | --- |
@@ -129,7 +139,7 @@ Open [the manager on this Mac](http://127.0.0.1:8080). Use that exact loopback a
 
 ### HTTPS and motion
 
-Anyone with a pairing link can claim its free slot. Avoid port forwarding. The web server listens on TCP 8080 on all IPv4 interfaces. Management is restricted to loopback. DSU uses UDP 26760 on loopback only.
+Anyone with a pairing link can claim its free slot. Avoid port forwarding. The web server listens on TCP 8080 on all IPv4 interfaces. Management is restricted to loopback. DSU uses UDP 26760 and 26761 on loopback only.
 
 The desktop app uses HTTP. For HTTPS and motion sensors, use the source server. Set `LAN_IP` to the Mac’s Wi-Fi address and optionally set `PORT` to change the web port.
 

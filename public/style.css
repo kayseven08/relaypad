@@ -42,7 +42,7 @@ text{font:bold 12px system-ui;fill:white;text-anchor:middle;pointer-events:none}
 select{background:#292933;color:white;font:inherit;border:1px solid #505061;border-radius:10px;padding:9px}
 #output{margin:8px 0 0;color:#b5fa90}
 #scanner{overflow-wrap:anywhere}
-#players{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
+#players{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:18px}
 #players button{padding:12px 3px}
 #players button:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:#767686}
 #players .live:before{background:#b5fa90;box-shadow:0 0 9px #b5fa9077}
