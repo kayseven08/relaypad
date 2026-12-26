@@ -41,6 +41,15 @@ pbpaste | npx wrangler@4 secret put HOST_KEY --config relay/wrangler.jsonc
 4. In the updated Mac app, open **Network settings**, uncheck **Offline mode** and choose **Apply**. Choose an unoccupied player tab and open **Play over the internet**. Enter the Worker URL and host key, then select **Create internet invite**. The URL is remembered locally. The host key stays in memory for this session.
 5. Share only the resulting invite link or QR with the intended player. They can open it directly or paste it on Pages. Confirm the connection on the phone. Test with Wi-Fi off on the phone and verify that only the invited player lights up in the manager. Create separate invites for other slots.
 
+### Play with multiple people online
+
+Use one Mac manager and one Worker for the whole game. Each phone needs a different player link. For example, pair your own phone locally to P1, then invite friends to P2 and P3. For five remote players, start at P1 and repeat through P5.
+
+1. Set **Standard mode** once, before pairing anyone. The Worker URL and host key stay in the manager while you switch tabs.
+2. On each free tab, open **Play over the internet**, create the invite and privately send the matching player link. Leave the earlier slots sharing. Never send the host key.
+3. Look for **Invited** while someone is joining, **Online** for a connected internet player and **Local** for a direct connection. Check that a button press lights up only that player's preview. **Stop sharing** affects the selected player.
+4. Choose **Ryujinx keys (5P)** for up to five Ryujinx players, **Multiplayer keys** for up to four shared-keyboard players, or configure the DSU slots below. The game must support the number of players you want. Share the game screen and audio separately if friends are elsewhere.
+
 ### Session controls and privacy
 
 The relay accepts controller frames and handles connection state. The Mac manager, settings, Ryujinx setup and DSU endpoints remain local. Traffic is encrypted to and from Cloudflare. The relay can see the input and invitation credential. Use a Worker you own. Anyone with the full invite can reconnect to its free slot until the invite expires after two hours or you revoke it. **Stop sharing** ends that slot’s internet access. Switching mode, changing network address or quitting the manager stops all sharing.
@@ -121,6 +130,8 @@ Open **Network settings** in the manager to check the connection.
 Offline mode accepts phones on the selected local subnet and disables connections from a separate hosted website. Standard mode allows routed clients and a configured HTTPS website. Both modes keep manager controls on the Mac. The desktop app uses unencrypted HTTP, so use a private network and keep pairing links private.
 
 ## Haptics and holds
+
+Rapid taps on the playfield send separate presses without requesting browser zoom. Touches just outside a button can activate the closest visible button within 10 CSS pixels. Layout editing uses exact positions.
 
 Tap **Haptics** to cycle Light, Firm and Off on browsers with the Vibration API. A button press or a new D-pad direction produces a short pulse. Holding a button keeps its input active without buzzing repeatedly. Edit mode stays silent. Feedback preferences are stored locally per browser origin.
 

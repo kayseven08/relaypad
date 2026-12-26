@@ -126,13 +126,21 @@ function manager(){
       const s=await r.json()
       if(s.slot!==slot){setTimeout(poll,0);return}
       showNetwork(s)
+      const connected=s.online.filter(Boolean).length
+      const online=s.seats.filter(state=>state==='Online').length
+      $('#sessionCount').textContent=connected+' / '+tabs.length+' CONNECTED · '+online+' ONLINE'
       tabs.forEach((tab,i)=>{
         tab.classList.toggle('live',s.online[i])
-        tab.setAttribute('aria-label','Player '+(i+1)+(s.online[i]?' connected':' available'))
+        if(tab.dataset.state!==s.seats[i]){
+          tab.dataset.state=s.seats[i]
+          tab.setAttribute('aria-label','Player '+(i+1)+' · '+s.seats[i])
+        }
       })
       const link=s.internet?.link
       $('#startShare').disabled=shareBusy||s.network.offline||!!s.online[slot]||!!link||s.internet?.status==='Contacting relay…'
       $('#stopShare').hidden=!s.internet
+      $('#startShare').textContent='Create invite for P'+(slot+1)
+      $('#stopShare').textContent='Stop sharing P'+(slot+1)
       $('#pairTitle').textContent=(link?'Invite Player ':'Pair Player ')+(slot+1)
       $('#shareResult').textContent=shareError||s.internet?.status||(s.network.offline?'Uncheck Offline mode in Network settings and click Apply.':'')
       $('#ryu').hidden=s.mode!=='ryujinx'
@@ -142,7 +150,7 @@ function manager(){
         $('#copy').disabled=!s.remote&&!link
         $('canvas').hidden=!s.remote&&!link
         $('#noNetwork').hidden=!!s.remote||!!link
-        const label=link?'Copy internet invite':'Copy pairing link'
+        const label=link?'Copy P'+(slot+1)+' internet invite':'Copy pairing link'
         $('#copy').textContent=label
         token=identity
         $('a').href=location.origin+'/#'+s.token
@@ -355,9 +363,32 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
     }
     send()
   }
+  const surface=$('#surface')
+  // Pointer events drive play. Cancel native gestures only on the playfield,
+  // without suppressing the second press or clicks on the editor and toolbar.
+  const blockGesture=e=>{if(e.cancelable)e.preventDefault()}
+  for(const type of ['touchstart','touchend','dblclick','gesturestart']){
+    surface.addEventListener(type,blockGesture,{passive:false})
+  }
+  // Give near misses to the closest visible button. Normal hits, sticks,
+  // the touchpad and layout editing keep their own geometry.
+  surface.onpointerdown=e=>{
+    if(e.target!==surface||layout.editing||e.pointerType!=='touch')return
+    let nearest=null,best=10
+    for(let i=0;i<18;i++){
+      const el=surface.children[i]
+      if(el.hidden)continue
+      const r=el.getBoundingClientRect()
+      const x=Math.abs(e.clientX-r.left-r.width/2),y=Math.abs(e.clientY-r.top-r.height/2)
+      const gap=i>=8&&i<=11?Math.hypot(x,y)-r.width/2:
+        Math.hypot(Math.max(0,x-r.width/2),Math.max(0,y-r.height/2))
+      if(gap<best){best=gap;nearest=el}
+    }
+    if(nearest)nearest.onpointerdown(e)
+  }
   controls.forEach(([label],i)=>{
     const el=document.createElement('div')
-    $('#surface').append(el)
+    surface.append(el)
     el.textContent=i===20?'TOUCHPAD':label
     el.dataset.control=i
     el.className=i===20?'touch':i>=18?'stick':i>=8&&i<12?'round':''

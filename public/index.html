@@ -7,7 +7,7 @@
 <body>
 <main hidden id="manager">
 <header><b><i>◈</i> Relaypad</b><span id="health">Starting…</span></header>
-<small>LOCAL NETWORK</small>
+<small id="sessionCount">0 / 5 CONNECTED</small>
 <h1>Controller manager</h1>
 <details id="lan">
 <summary><strong id="lanTitle">Checking local network…</strong><small>NETWORK SETTINGS</small></summary>
@@ -28,7 +28,7 @@
 <p>Scan on the same Wi-Fi, or create an internet invite below.</p>
 <details id="share">
 <summary>Play over the internet</summary>
-<p id="internetInfo">Use Standard mode. Only invite people you trust. Keyboard presets affect the active Mac app.</p>
+<p id="internetInfo">Create a separate invite on each player tab. Keep earlier invites open. Only invite people you trust. Keyboard presets affect the active Mac app.</p>
 <label>Cloudflare Worker URL<input id="worker" type="url" placeholder="https://relaypad-link.…workers.dev" autocomplete="off"></label>
 <label>Host key<input id="hostKey" type="password" autocomplete="off" placeholder="Private Worker secret"></label>
 <button id="startShare">Create internet invite</button>

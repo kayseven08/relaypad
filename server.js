@@ -125,8 +125,14 @@ function serve(req,res){
     if(admin && match?.[1]==='status'){
       const {token,qr}=players[slot]
       const online=players.map(p=>!!p.phone)
+      const seats=players.map((player,i)=>{
+        if(player.phone)return player.phone.internet?'Online':'Local'
+        const session=relay.status(i)
+        if(session?.link)return 'Invited'
+        return session?'Check invite':'Free'
+      })
       res.setHeader('Content-Type','application/json')
-      return res.end(JSON.stringify({remote,slot,online,token,qr:remote?qr:null,scanner:alias+'/scan/',
+      return res.end(JSON.stringify({remote,slot,online,seats,token,qr:remote?qr:null,scanner:alias+'/scan/',
         internet:relay.status(slot),viaRelay:!!players[slot].phone?.internet,network:network.describe(),rtt:players[slot].rtt??null,
         age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:lobby.routes[slot].bridge.peers.size,state:lobby.routes[slot].pad.state?.toString('base64')}))
     }

@@ -92,3 +92,37 @@ test('Ryujinx install repairs stale assignments and creates distinct, backed-up 
   writeFileSync(path,JSON.stringify(result))
   assert.deepEqual(check(5,path),['Player5 assignment'])
 })
+
+test('five simultaneous internet invites keep inputs and revocation independent',()=>{
+  const primary=new Bridge(),fifth=new Bridge(4,1)
+  const lobby=createLobby('http://10.0.0.2:8080',primary,{input(){}},()=>{},[{bridge:fifth,send(){}}])
+  const sockets=[]
+  class Fake extends EventEmitter{
+    constructor(){super();this.readyState=1;sockets.push(this)}
+    send(value){this.reply=value}
+    terminate(){this.readyState=3}
+    receive(value){this.emit('message',Buffer.from(value),typeof value!=='string')}
+  }
+  const relay=internet(lobby,Fake),invites=new Set()
+  for(let i=0;i<5;i++){
+    relay.open(i,url,key)
+    const ws=sockets[i]
+    ws.emit('open')
+    const invite=internetTarget(relay.status(i).link.invite)
+    invites.add(invite.endpoint)
+    ws.receive('join')
+    ws.receive('token:'+invite.token)
+    assert.equal(ws.reply,'ready:'+i)
+    const frame=Buffer.alloc(56)
+    frame[1]=1<<i
+    ws.receive(frame)
+  }
+  assert.equal(invites.size,5)
+  const states=()=>lobby.routes.map(r=>r.pad.state?.[1])
+  assert.deepEqual(states(),[1,2,4,8,16])
+  relay.stop(2)
+  assert.deepEqual(states(),[1,2,undefined,8,16])
+  assert.equal(lobby.players.filter(p=>p.phone?.internet).length,4)
+  relay.stopAll()
+  assert.ok(lobby.players.every(p=>!p.phone))
+})

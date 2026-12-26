@@ -65,7 +65,7 @@ select{background:#292933;color:white;font:inherit;border:1px solid #505061;bord
 #surface .stick{background:radial-gradient(circle,#292932 48%,#16161e 50%,#14141c 65%,#393943 67%);box-shadow:inset 0 5px 16px #0009}
 .stick div{pointer-events:none;border:1px solid #777789;background:radial-gradient(circle at 50% 42%,#393946 38%,#535361 58%,#323240 70%)}
 #surface .touch{color:#88879e;letter-spacing:2px;font-size:10px!important;background:radial-gradient(#444450 1px,transparent 1px) 0 0/10px 10px,#1b1b24;box-shadow:inset 0 1px 10px #0005}
-#surface .active{background:var(--ink,#b5fa90)!important;color:#181821;box-shadow:0 0 15px #ffffff26;transform:translate(-50%,-50%) scale(.95)}
+#surface .active{background:var(--ink,#b5fa90)!important;color:#181821;box-shadow:0 0 15px #ffffff26;transform:translate(-50%,-50%);border-color:#fff}
 #surface.editing{background:radial-gradient(#585863 1px,transparent 1px) 0 0/16px 16px}
 #surface.editing>*{cursor:grab}
 #surface .chosen{z-index:5;outline:2px solid #b5fa90;outline-offset:2px}
@@ -108,3 +108,15 @@ button:disabled{cursor:default;opacity:.6}
 #share input{margin-top:5px;width:100%;padding:10px;border:1px solid #505061;border-radius:8px;color:white;background:#121217;font-size:14px}
 #shareResult:empty,#ryuResult:empty{display:none}
 #address{overflow-wrap:anywhere}
+
+#players button[data-state]::after{content:attr(data-state);display:block;margin-top:4px;font-size:11px;font-weight:500;color:#b5b5c4}
+#players button.live::after{color:#b5fa90}
+#players button[data-state="Invited"]::after{color:#a5c7ff}
+#players button[data-state="Check invite"]::after{color:#ffcf8c}
+html:has(#pad:not([hidden])),body:has(#pad:not([hidden])){overflow:hidden;overscroll-behavior:none}
+#surface,#surface *{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-drag:none}
+#pad button,#editor select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(pointer:coarse){
+  #bar button,#editor button{min-height:38px}
+  #editor select{font-size:16px}
+}

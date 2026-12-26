@@ -26,7 +26,7 @@ function openPad(hosted=false){
   const bridge=new Bridge()
   let socket,flush,events={},sent
   function element(){
-    return {style:{},dataset:{},clientWidth:800,clientHeight:340,children:[],append(el){this.children.push(el);this.firstChild=el},
+    return {addEventListener(k,v,options){events[k]={fn:v,options}},style:{},dataset:{},clientWidth:800,clientHeight:340,children:[],append(el){this.children.push(el);this.firstChild=el},
       classList:{toggle(){}},setPointerCapture(){},
       getBoundingClientRect(){return {left:0,top:0,width:100,height:100}}}
   }
@@ -211,4 +211,43 @@ test('disconnect sends a neutral frame only to active subscribers for that playe
   bridge.disconnect(2,(b,p)=>replies.push([p,b[20],...b.subarray(36,44)]),100)
   assert.deepEqual(replies,[[41,2,0,0,0,0,128,128,128,128]])
   assert.equal(bridge.metadata(2)[1],0)
+})
+
+test('playfield suppresses zoom without swallowing rapid taps or a held shoulder',()=>{
+  const {events,controls,bridge,pulses}=openPad()
+  controls[14].onpointerdown({pointerId:3,preventDefault(){}})
+  const bits=[]
+  for(const id of [1,2]){
+    for(const type of ['touchstart','touchend']){
+      let prevented=false
+      assert.equal(events[type].options.passive,false)
+      events[type].fn({cancelable:true,preventDefault(){prevented=true}})
+      assert.ok(prevented)
+      if(type==='touchstart')controls[9].onpointerdown({pointerId:id,preventDefault(){}})
+      else controls[9].onpointerup({pointerId:id})
+      bits.push(bridge.slots[0].state[1])
+    }
+  }
+  assert.deepEqual(bits,[66,2,66,2])
+  assert.equal(pulses.length,3)
+})
+
+test('touch near a button uses the nearest visible target and respects edit mode',()=>{
+  const {events,controls,elements,bridge}=openPad()
+  const surface=elements['#surface']
+  controls[9].getBoundingClientRect=()=>({left:200,top:200,width:60,height:60})
+  const tap=(x,id)=>surface.onpointerdown({target:surface,pointerType:'touch',pointerId:id,
+    clientX:x,clientY:230,preventDefault(){}})
+  tap(265,1)
+  assert.equal(bridge.slots[0].state[1],64)
+  events.pointerup({pointerId:1})
+  tap(280,2)
+  assert.equal(bridge.slots[0].state[1],0)
+  controls[9].hidden=true
+  tap(265,3)
+  assert.equal(bridge.slots[0].state[1],0)
+  controls[9].hidden=false
+  elements['#edit'].onclick()
+  tap(265,4)
+  assert.equal(bridge.slots[0].state[1],0)
 })
