@@ -8,3 +8,9 @@ export function target(raw){
      !/^#[a-f0-9]{32}$/.test(url.hash))throw Error('Invalid manager')
   return url
 }
+
+export function internetTarget(raw){
+  const match=/^https:\/\/relaypad-82n\.pages\.dev\/#join=(relaypad-link\.[a-z0-9-]+\.workers\.dev)\/([0-9a-f]{32})\/([0-9a-f]{32})$/.exec(raw)
+  if(!match)return null
+  return {endpoint:'wss://'+match[1]+'/join/'+match[2],token:match[3]}
+}

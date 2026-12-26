@@ -19,6 +19,14 @@ final class Manager: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         let item = NSMenuItem()
         menu.addItem(item)
         item.submenu = app
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editItem = NSMenuItem()
+        menu.addItem(editItem)
+        editItem.submenu = edit
         NSApp.mainMenu = menu
         window = NSWindow(contentRect: NSMakeRect(0, 0, 1050, 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],

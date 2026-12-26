@@ -2,11 +2,11 @@
 
 Turn up to five phones into controllers for one Mac. Each player scans a QR code and plays in a browser. Relaypad sends input to games through **DSU (Cemuhook)** or **macOS keyboard bindings**. It does not register a system-wide Xbox controller.
 
-[Downloads](https://github.com/kayseven08/relaypad/releases) · [Release notes](RELEASE_NOTES.md) · [Offline play](#offline-play-and-travel) · [Cloudflare Pages](#deploy-to-cloudflare-pages) · [Build from source](#run-from-source)
+[Downloads](https://github.com/kayseven08/relaypad/releases) · [Release notes](RELEASE_NOTES.md) · [Internet play](#internet-play) · [Offline play](#offline-play-and-travel) · [Cloudflare Pages](#deploy-to-cloudflare-pages) · [Build from source](#run-from-source)
 
 ## Start playing
 
-You need an Apple Silicon Mac running macOS 14 or later, a phone with a modern browser and a trusted local network. Direct pairing works without internet access. Leave the Mac manager open while you play.
+You need an Apple Silicon Mac running macOS 14 or later, a phone with a modern browser and either a trusted local network or an internet relay. Direct pairing works without internet access. Leave the Mac manager open while you play.
 
 1. **Install Relaypad.** Quit any previous copy. Open `Relaypad-arm64.dmg`, drag Relaypad into Applications, eject the image and launch the app. The packaged app includes Node.js and the keyboard helper. The current local build is ad hoc signed and macOS may block it.
 2. **Join the same Wi-Fi.** Allow local network access on the Mac if prompted. The desktop app starts in Offline mode.
@@ -14,6 +14,43 @@ You need an Apple Silicon Mac running macOS 14 or later, a phone with a modern b
 4. **Configure the game** using the table below. For multiplayer, select a different player tab for each phone. A green dot marks a connected player.
 
 Tap **Exit** on the phone to free its slot. Choose **Disconnect P1 & renew link** on the Mac to revoke just that player’s link. Restarting the manager renews all five links.
+
+## Internet play
+
+The phone and Mac can use different networks. The Mac runs the game and manages players. [Relaypad on Pages](https://relaypad-82n.pages.dev/) serves the phone controller. A separate Cloudflare Worker forwards WebSocket traffic between the phone and Mac. Both connections are outbound. Do not forward TCP 8080 or either DSU port. This carries controller input only. It does not stream game video or audio.
+
+### Deploy once
+
+Use the Cloudflare account that owns `relaypad-82n.pages.dev`. Keep the Worker name and Pages hostname in this build. The Worker uses a SQLite-backed Durable Object per internet invitation. Cloudflare [documents the separate Worker requirement](https://developers.cloudflare.com/pages/functions/bindings/) and [WebSocket usage charges and limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+1. Update the **existing** Pages project. For Direct Upload deploy the new `dist/Relaypad-scanner.zip` as a production deployment. For Git integration push the changes and use `npm run build:scanner` with output directory `dist/scan`. Check that the home page offers **Paste pairing link or internet invite**. If the old scanner is cached, reopen it after the service worker updates.
+2. In the repository root, deploy the relay. Wrangler will ask you to sign in. Copy the HTTPS address printed by deploy, such as `https://relaypad-link.YOUR-SUBDOMAIN.workers.dev`.
+
+```sh
+npx wrangler@4 login
+npx wrangler@4 deploy --config relay/wrangler.jsonc
+```
+
+3. Generate a private host key on the Mac and save it in a password manager. The first command below copies a random 64-character key to the clipboard. The second registers that same value as the Worker secret. Run them together without copying anything in between. Keep this key off Pages and out of Git. The Worker refuses new hosts until the secret is set.
+
+```sh
+openssl rand -hex 32 | tr -d '\n' | pbcopy
+pbpaste | npx wrangler@4 secret put HOST_KEY --config relay/wrangler.jsonc
+```
+
+4. In the updated Mac app, open **Network settings**, uncheck **Offline mode** and choose **Apply**. Choose an unoccupied player tab and open **Play over the internet**. Enter the Worker URL and host key, then select **Create internet invite**. The URL is remembered locally. The host key stays in memory for this session.
+5. Share only the resulting invite link or QR with the intended player. They can open it directly or paste it on Pages. Confirm the connection on the phone. Test with Wi-Fi off on the phone and verify that only the invited player lights up in the manager. Create separate invites for other slots.
+
+### Session controls and privacy
+
+The relay accepts controller frames and handles connection state. The Mac manager, settings, Ryujinx setup and DSU endpoints remain local. Traffic is encrypted to and from Cloudflare. The relay can see the input and invitation credential. Use a Worker you own. Anyone with the full invite can reconnect to its free slot until the invite expires after two hours or you revoke it. **Stop sharing** ends that slot’s internet access. Switching mode, changing network address or quitting the manager stops all sharing.
+
+Keyboard presets send keystrokes to the foreground app. Only invite trusted players, keep the game focused and stop sharing before switching apps. Do not send your host key to other players. If it leaks, stop all sessions and replace the Worker secret using the commands above.
+
+- **Host key rejected** — Check the secret on the same Worker and paste the matching key on the Mac.
+- **Relay unavailable** — Verify the Worker URL, internet access and deployment. The Mac needs a live connection for the duration of play.
+- **Invite unavailable** — Check the Pages production domain and scanner version. Make sure the player slot is free, then create a new invite if necessary.
+- The separate **Stay on this site for HTTPS managers** option applies only to direct connections. Internet invites do not require a TLS certificate on the Mac.
 
 ## Choose the game input
 
@@ -33,9 +70,21 @@ Only grant this permission on a trusted setup. Keyboard events go to whichever a
 
 ### Ryujinx local multiplayer on macOS
 
-1. Quit Ryujinx. From the source directory run `node ryujinx.js 5` or `node ryujinx.js 4`. The script backs up `~/Library/Application Support/Ryujinx/Config.json` alongside the original, replaces the selected players’ bindings and removes Handheld input. For a custom config, append its path as a quoted argument. To undo, quit Ryujinx and copy the printed backup over Config.json.
-2. Pair each phone with its own player tab. Choose **Ryujinx keys (5P)** and allow keyboard access. In Ryujinx, check that each player has Keyboard and Pro Controller selected. Keep the game focused.
+1. Quit Ryujinx completely before changing settings. In the Mac manager choose **Ryujinx keys (5P)**, expand **Ryujinx keyboard setup**, select four or five players and click **Back up & install profiles**. Click **Check settings** to verify the files.
+2. Open Ryujinx and inspect each player in Input settings. All use the same physical **Keyboard** and **Pro Controller** type. Each should have a distinct profile such as `Relaypad-Player1` or `Relaypad-Player2`. If your Ryujinx version shows the default profile, select and load the matching named profile for each player, then apply the changes. Pair each phone with its own tab and focus the game.
 3. In Smash, press A on each phone to join. D-pad or left stick produces digital movement. A/B/X/Y send the corresponding Switch buttons, L1 sends L (grab), R1 sends ZR (shield), and Start sends +. Right stick, analog tilt, and other buttons are unbound. The preset assumes a US keyboard layout.
+
+Check movement and A individually to detect a duplicate mapping.
+
+| Player | Movement | A | Start |
+| --- | --- | --- | --- |
+| P1 | Arrows | Z | Return |
+| P2 | WASD | F | Space |
+| P3 | IJKL | U | Minus |
+| P4 | 8 4 5 6 (number row) | 1 | 0 |
+| P5 | 8 4 5 6 (keypad) | Keypad 1 | Keypad Enter |
+
+From source, run `node ryujinx.js 5` to install or `node ryujinx.js --check 5` to verify without writing. Substitute 4 for four players. A custom Config.json path can follow the count. The installer updates input_config, player_input_assignments and named JSON profiles in profiles/keyboard. It removes Handheld mappings, preserves unrelated players and settings and backs up the original configuration and previously changed profile files. To undo, quit Ryujinx and restore the printed backup over `~/Library/Application Support/Ryujinx/Config.json`. Named profiles can remain unused.
 
 Ryujinx uses [Cemuhook for motion](https://docs.ryujinx.app/guides/setup-guide/). Zero DSU clients is normal with this keyboard preset. Check per-game input overrides if the global bindings do not appear.
 

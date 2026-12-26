@@ -1,3 +1,5 @@
+import {internet} from './internet.js'
+import {install,check} from './ryujinx.js'
 import {icon} from './icons.js'
 import http from 'node:http'
 import https from 'node:https'
@@ -36,10 +38,14 @@ if(KEYBOARD==='1')keyboard.select('generic')
 if(KEYBOARD==='hollow')keyboard.select('hollow')
 const network=createNetwork({scheme,port:PORT,pinned:LAN_IP,hostedOrigin})
 const lobby=createLobby(network.remote||local,primary.bridge,keyboard,primary.send,[fifth])
+const relay=internet(lobby)
 function updateNetwork(selection,offline,manual=false){
   const before=network.identity
   if(!network.refresh(selection,offline,manual))return false
-  if(before!==network.identity)lobby.changeAddress(network.remote||local)
+  if(before!==network.identity){
+    relay.stopAll()
+    lobby.changeAddress(network.remote||local)
+  }
   return true
 }
 setInterval(()=>updateNetwork(),3000).unref()
@@ -59,6 +65,26 @@ function serve(req,res){
   const remote=network.remote
   if(admin || ((origin===remote||origin===alias) && network.permits(req.socket))){
     if(admin && req.method==='POST' && req.headers.origin===local){
+      const share=/^\/internet\/([0-4])\/(start|stop)$/.exec(req.url)
+      if(share){
+        const slot=Number(share[1])
+        if(share[2]==='stop'){relay.stop(slot);return res.end('ok')}
+        if(network.offline)return res.writeHead(409).end('Turn off Offline mode and click Apply first.')
+        try{
+          relay.open(slot,req.headers['x-worker']??'',req.headers['x-host-key']??'')
+          return res.end('ok')
+        }catch(error){return res.writeHead(400).end(error.message)}
+      }
+      const ryujinx=/^\/ryujinx\/(check|install)\/([45])$/.exec(req.url)
+      if(ryujinx){
+        const count=Number(ryujinx[2])
+        try{
+          const backup=ryujinx[1]==='install'?install(count):null
+          const problems=check(count)
+          return res.end(problems.length?'Mismatches: '+problems.join(', '):
+            'Verified '+count+' keyboard profiles and assignments on disk.'+(backup?' Backup: '+backup:''))
+        }catch(error){return res.writeHead(400).end(error.message)}
+      }
       if(req.url==='/network/refresh'){
         updateNetwork()
         return res.end('ok')
@@ -101,10 +127,11 @@ function serve(req,res){
       const online=players.map(p=>!!p.phone)
       res.setHeader('Content-Type','application/json')
       return res.end(JSON.stringify({remote,slot,online,token,qr:remote?qr:null,scanner:alias+'/scan/',
-        network:network.describe(),rtt:players[slot].rtt??null,
+        internet:relay.status(slot),viaRelay:!!players[slot].phone?.internet,network:network.describe(),rtt:players[slot].rtt??null,
         age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:lobby.routes[slot].bridge.peers.size,state:lobby.routes[slot].pad.state?.toString('base64')}))
     }
     if(admin && match?.[1]==='reset' && req.method==='POST' && req.headers.origin===local){
+      relay.stop(slot)
       lobby.reset(slot,true)
       return res.end('ok')
     }
@@ -130,6 +157,7 @@ setInterval(()=>{
   for(const {bridge,send} of [primary,fifth])bridge.tick(send)
 },8)
 function stop(){
+  relay.stopAll()
   for(let i=0;i<players.length;i++)lobby.reset(i)
   keyboard.select('off')
   process.exit(0)

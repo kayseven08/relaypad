@@ -101,3 +101,10 @@ button:disabled{cursor:default;opacity:.6}
 #numericScanner{overflow-wrap:anywhere}
 #diagnostics{text-align:right;font-size:12px}
 @media(max-width:680px){#lan small{display:none}}
+
+#share,#ryu{border:1px solid #43434f;border-radius:12px;padding:12px;margin:6px 0 12px;font-size:14px;overflow-wrap:anywhere}
+#share summary,#ryu summary{cursor:pointer;color:#b5fa90}
+#share label{display:block;margin-top:10px}
+#share input{margin-top:5px;width:100%;padding:10px;border:1px solid #505061;border-radius:8px;color:white;background:#121217;font-size:14px}
+#shareResult:empty,#ryuResult:empty{display:none}
+#address{overflow-wrap:anywhere}

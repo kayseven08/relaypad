@@ -22,6 +22,6 @@ for(const n of [192,512])writeFileSync('dist/scan/icon-'+n+'.png',icon(n))
 const revision=createHash('sha256').update(worker)
 for(const file of ['index.html','scan.js','target.js','jsQR.js','manifest.webmanifest','icon-192.png','icon-512.png',
   'play.html','play.js','layout.js','app.js','style.css'])revision.update(readFileSync('dist/scan/'+file))
-writeFileSync('dist/scan/sw.js',worker.replace('local-v3',revision.digest('hex').slice(0,16)))
+writeFileSync('dist/scan/sw.js',worker.replace('local-v4',revision.digest('hex').slice(0,16)))
 console.log('Serve dist/scan on your HTTPS domain as a standalone static site.')
 if(process.platform==='darwin')execFileSync('ditto',['-c','-k','--norsrc','--noextattr','dist/scan','dist/Relaypad-scanner.zip'])

@@ -54,3 +54,7 @@ assert.equal(request('/',true).code,404)
 assert.equal(request('/network/offline/auto',false,'POST').code,200)
 assert.equal(request('/',true).code,200)
 assert.match(request('/scan/',true).data.toString(),/id="cacheState"/)
+
+assert.equal(request('/internet/0/start',true,'POST').code,404)
+assert.equal(request('/internet/0/start',false,'POST').code,409)
+assert.equal(request('/ryujinx/install/5',true,'POST').code,404)

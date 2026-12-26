@@ -1,18 +1,78 @@
-import {readFileSync,writeFileSync,renameSync} from 'node:fs'
+import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs'
 import {homedir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname,resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {spawnSync} from 'node:child_process'
 import {controllers} from './bindings.js'
 
-const [n,path=join(homedir(),'Library/Application Support/Ryujinx/Config.json')]=process.argv.slice(2)
-if(!['4','5'].includes(n))throw Error('Quit Ryujinx, then run node ryujinx.js 4 or node ryujinx.js 5')
-const original=readFileSync(path,'utf8')
-const config=JSON.parse(original)
-if(!Array.isArray(config.input_config))throw Error('Expected Ryujinx input_config')
-const pads=controllers(Number(n))
-config.input_config=[...pads,...config.input_config.filter(old=>
-  old.player_index!=='Handheld'&&!pads.some(p=>p.player_index===old.player_index))]
-const backup=path+'.relaypad-'+Date.now()+'.bak'
-writeFileSync(backup,original,{flag:'wx',mode:0o600})
-writeFileSync(backup+'.tmp',JSON.stringify(config,null,2)+'\n',{flag:'wx',mode:0o600})
-renameSync(backup+'.tmp',path)
-console.log('Installed',n,'keyboard controllers. Original config saved to',backup)
+const standard=join(homedir(),'Library/Application Support/Ryujinx/Config.json')
+const read=file=>readFileSync(file,'utf8')
+const json=value=>JSON.stringify(value,null,2)+'\n'
+function matches(actual,expected){
+  if(Array.isArray(expected))return Array.isArray(actual)&&actual.length===expected.length&&expected.every((v,i)=>matches(actual[i],v))
+  if(expected&&typeof expected==='object')return Object.entries(expected).every(([key,v])=>matches(actual?.[key],v))
+  return actual===expected
+}
+function plan(count,path){
+  if(![4,5].includes(count))throw Error('Choose 4 or 5 players.')
+  return controllers(count).map(pad=>{
+    const profile_name='Relaypad-'+pad.player_index
+    const assignment={player_index:pad.player_index,enable_dynamic_input_swap:false,
+      devices:[{type:'Keyboard',id:'0',profile_name}]}
+    return {pad,assignment,file:join(dirname(path),'profiles','keyboard',profile_name+'.json')}
+  })
+}
+export function check(count,path=standard){
+  const config=JSON.parse(read(path))
+  const errors=[]
+  for(const {pad,assignment,file} of plan(count,path)){
+    const id=pad.player_index
+    const inputs=config.input_config?.filter(p=>p.player_index===id)??[]
+    if(!matches(inputs,[pad]))errors.push(id+' mapping')
+    if(!matches(config.player_input_assignments?.filter(p=>p.player_index===id),[assignment]))errors.push(id+' assignment')
+    if(!existsSync(file)||!matches(JSON.parse(read(file)),pad))errors.push(id+' profile')
+  }
+  return errors
+}
+
+export function install(count,path=standard){
+  if(process.platform==='darwin' && resolve(path)===standard &&
+    spawnSync('/usr/bin/pgrep',['-ix','Ryujinx']).status===0)throw Error('Quit Ryujinx before installing profiles.')
+  const original=read(path),config=JSON.parse(original)
+  if(!Array.isArray(config.input_config))throw Error('Expected Ryujinx input_config')
+  const plans=plan(count,path)
+  const other=p=>p.player_index!=='Handheld'&&!plans.some(x=>x.pad.player_index===p.player_index)
+  config.input_config=[...plans.map(x=>x.pad),...config.input_config.filter(other)]
+  config.player_input_assignments=[...plans.map(x=>x.assignment),...(config.player_input_assignments??[]).filter(other)]
+  const suffix='.relaypad-'+Date.now()
+  const backup=path+suffix+'.bak'
+  writeFileSync(backup,original,{flag:'wx',mode:0o600})
+  function replace(file,text){
+    writeFileSync(file+suffix+'.tmp',text,{flag:'wx',mode:0o600})
+    renameSync(file+suffix+'.tmp',file)
+  }
+  for(const {file,pad} of plans){
+    mkdirSync(dirname(file),{recursive:true})
+    if(existsSync(file)){
+      if(read(file)===json(pad))continue
+      writeFileSync(file+suffix+'.bak',read(file),{flag:'wx',mode:0o600})
+    }
+    replace(file,json(pad))
+  }
+  if(read(path)!==original)throw Error('Ryujinx settings changed during installation. Quit Ryujinx and retry.')
+  replace(path,json(config))
+  return backup
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  const args=process.argv.slice(2)
+  const checking=args[0]==='--check'
+  if(checking)args.shift()
+  const [n,path=standard]=args
+  try{
+    if(!checking)console.log('Configuration backup:',install(Number(n),path))
+    const errors=check(Number(n),path)
+    if(errors.length)throw Error('Ryujinx settings differ: '+errors.join(', '))
+    console.log('Verified '+n+' profiles, keyboard assignments and bindings on disk.')
+  }catch(error){console.error(error.message);process.exitCode=1}
+}

@@ -25,7 +25,16 @@
 <section>
 <article>
 <h2><span id="pairTitle">Pair Player 1</span></h2>
-<p>Scan from your saved Relaypad page or use your phone’s camera on the same Wi-Fi.</p>
+<p>Scan on the same Wi-Fi, or create an internet invite below.</p>
+<details id="share">
+<summary>Play over the internet</summary>
+<p id="internetInfo">Use Standard mode. Only invite people you trust. Keyboard presets affect the active Mac app.</p>
+<label>Cloudflare Worker URL<input id="worker" type="url" placeholder="https://relaypad-link.…workers.dev" autocomplete="off"></label>
+<label>Host key<input id="hostKey" type="password" autocomplete="off" placeholder="Private Worker secret"></label>
+<button id="startShare">Create internet invite</button>
+<button id="stopShare" hidden>Stop sharing</button>
+<p id="shareResult" role="status"></p>
+</details>
 <canvas></canvas>
 <p id="noNetwork" hidden>Join a local Wi-Fi network or plug in Ethernet. Choose a network above to enable phone pairing. You can still test on this Mac.</p>
 <code id="address"></code>
@@ -47,6 +56,14 @@
 <div class="row"><strong>Mac output</strong><select id="mode" aria-label="Native game output">
 <option value="off">Off</option><option value="ryujinx">Ryujinx keys (5P)</option><option value="multi">Multiplayer keys</option><option value="hollow">Hollow Knight keys</option><option value="generic">Generic keys</option></select></div>
 <p id="output" role="status"></p>
+<details id="ryu" hidden>
+<summary>Ryujinx keyboard setup</summary>
+<p>Quit Ryujinx first. Installation backs up Config.json, replaces the selected players’ settings and removes Handheld input.</p>
+<select id="ryuCount" aria-label="Number of Ryujinx players"><option>4</option><option selected>5</option></select>
+<button id="checkRyu">Check settings</button>
+<button id="installRyu">Back up &amp; install profiles</button>
+<p id="ryuResult" role="status"></p>
+</details>
 <button hidden id="retry">Retry output</button>
 <button id="reset">Disconnect & renew pairing link</button>
 </article>

@@ -1,4 +1,4 @@
-import {target} from './target.js'
+import {target,internetTarget} from './target.js'
 const $=s=>document.querySelector(s)
 const video=$('video'),button=$('#scan'),photo=$('#photo')
 const canvas=document.createElement('canvas')
@@ -20,6 +20,14 @@ if(hosted){
 function pair(raw){
   stop()
   try{
+    const remote=internetTarget(raw)
+    if(remote){
+      if(location.origin!=='https://relaypad-82n.pages.dev'){location.assign(raw);return}
+      if(!confirm('Join this internet game? Your inputs will go through '+new URL(remote.endpoint).host+'.'))return
+      sessionStorage.setItem('relaypad.pending',raw)
+      location.replace('./play.html')
+      return
+    }
     const url=target(raw)
     if(confirm('Connect to Relaypad at '+url.origin+'?')){
       if(hosted?.checked && url.protocol==='https:' && location.protocol==='https:'){
@@ -32,7 +40,7 @@ function pair(raw){
       url.hash+=':scan'
       location.assign(url.href)
     }
-  }catch{message('Use a Relaypad code from a manager on your local network.')}
+  }catch{message('Check your pairing link and allow session storage.')}
 }
 async function read(source,w,h){
   const scale=Math.min(1,1200/Math.max(w,h))
@@ -94,8 +102,17 @@ window.addEventListener('pagehide',stop)
 
 if(isSecureContext && 'serviceWorker' in navigator){
   navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready)
-    .then(()=>{$('#cacheState').textContent='Scanner saved for offline use. Keep the Mac on the same network.'})
+    .then(()=>{$('#cacheState').textContent='Scanner saved for offline use. Internet invites require a connection.'})
     .catch(()=>{$('#cacheState').textContent='Offline cache unavailable. Use the Mac’s QR code directly.'})
 }else if(!isSecureContext){
   $('#cacheState').textContent='Local mode · use your phone camera or choose a QR photo.'
 }
+
+function openInvite(){
+  if(!location.hash.startsWith('#join='))return
+  const invite=location.href
+  history.replaceState(null,'',location.pathname)
+  pair(invite)
+}
+window.addEventListener('hashchange',openInvite)
+openInvite()

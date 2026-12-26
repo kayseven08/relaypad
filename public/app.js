@@ -16,6 +16,32 @@ function manager(){
     '<g><rect class="key" x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" rx="'+(i>=8&&i<12||i===18||i===19?40:10)+'"/><text x="'+x+'" y="'+(y+4)+'">'+label+'</text>'+
     (i===18||i===19?'<circle cx="'+x+'" cy="'+y+'" r="23" fill="#575568"/>':'')+'</g>').join('')
   let token,pending=false,slot=0
+  let shareBusy=false,shareError=''
+  try{$('#worker').value=localStorage.getItem('relaypad.worker')||''}catch{}
+  async function share(action){
+    const selected=slot
+    shareBusy=true
+    shareError=''
+    const url=$('#worker').value.trim().replace(/\/$/,'')
+    try{
+      const headers=action==='start'?{'X-Worker':url,'X-Host-Key':$('#hostKey').value.trim()}:{}
+      const result=await fetch('/internet/'+selected+'/'+action,{method:'POST',headers})
+      if(!result.ok)throw Error(await result.text())
+      if(action==='start')try{localStorage.setItem('relaypad.worker',url)}catch{}
+    }catch(error){if(selected===slot)shareError=error.message}
+    finally{shareBusy=false}
+  }
+  $('#startShare').onclick=()=>share('start')
+  $('#stopShare').onclick=()=>share('stop')
+  async function configureRyu(action){
+    const out=$('#ryuResult')
+    try{
+      const result=await fetch('/ryujinx/'+action+'/'+$('#ryuCount').value,{method:'POST'})
+      out.textContent=await result.text()
+    }catch{out.textContent='Could not reach the Mac manager.'}
+  }
+  $('#installRyu').onclick=()=>configureRyu('install')
+  $('#checkRyu').onclick=()=>configureRyu('check')
   const interfaces=$('#interface'),offline=$('#offline'),apply=$('#applyNetwork')
   let networkKey='',edited=false,busy=false,lastMode
   function editNetwork(){
@@ -62,12 +88,15 @@ function manager(){
       lastMode=n.offline
       networkKey=key
     }
-    $('#diagnostics').textContent=s.age==null?'Waiting for input':
+    $('#diagnostics').textContent=s.age==null?'Waiting for input':s.viaRelay?'Internet · input '+s.age+' ms ago':
       (s.rtt==null?'Measuring':s.rtt+' ms round trip')+' · input '+s.age+' ms ago'
   }
   const tabs=Array.from($('#players').children)
   function choose(i){
     slot=i
+    shareError=''
+    $('#startShare').disabled=true
+    $('#stopShare').hidden=true
     tabs.forEach((tab,j)=>tab.setAttribute('aria-pressed',String(i===j)))
     $('#pairTitle').textContent='Pair Player '+(i+1)
     $('#title').textContent='Player '+(i+1)
@@ -101,22 +130,30 @@ function manager(){
         tab.classList.toggle('live',s.online[i])
         tab.setAttribute('aria-label','Player '+(i+1)+(s.online[i]?' connected':' available'))
       })
-      if(token!==s.token){
+      const link=s.internet?.link
+      $('#startShare').disabled=shareBusy||s.network.offline||!!s.online[slot]||!!link||s.internet?.status==='Contacting relay…'
+      $('#stopShare').hidden=!s.internet
+      $('#pairTitle').textContent=(link?'Invite Player ':'Pair Player ')+(slot+1)
+      $('#shareResult').textContent=shareError||s.internet?.status||(s.network.offline?'Uncheck Offline mode in Network settings and click Apply.':'')
+      $('#ryu').hidden=s.mode!=='ryujinx'
+      const identity=link?.invite||s.token
+      if(token!==identity){
         $('canvas').style.visibility='visible'
-        $('#copy').disabled=!s.remote
-        $('canvas').hidden=!s.remote
-        $('#noNetwork').hidden=!!s.remote
-        $('#copy').textContent='Copy pairing link'
-        token=s.token
-        $('a').href=location.origin+'/#'+token
-        $('#address').textContent=s.remote||'Local testing only'
-        const url=s.remote+'/#'+token
+        $('#copy').disabled=!s.remote&&!link
+        $('canvas').hidden=!s.remote&&!link
+        $('#noNetwork').hidden=!!s.remote||!!link
+        const label=link?'Copy internet invite':'Copy pairing link'
+        $('#copy').textContent=label
+        token=identity
+        $('a').href=location.origin+'/#'+s.token
+        $('#address').textContent=link?'Internet invite · P'+(slot+1):s.remote||'Local testing only'
+        const url=link?.invite||s.remote+'/#'+s.token
         $('#copy').onclick=async()=>{
           try{await navigator.clipboard.writeText(url);$('#copy').textContent='Copied'}
           catch{prompt('Pairing link',url)}
-          setTimeout(()=>$('#copy').textContent='Copy pairing link',1600)
+          setTimeout(()=>{if(token===identity)$('#copy').textContent=label},1600)
         }
-        if(s.qr)drawQR(s.qr)
+        if(link||s.qr)drawQR(link?.qr||s.qr)
       }
       function drawQR(qr){
         const canvas=$('canvas'),ctx=canvas.getContext('2d')
@@ -202,7 +239,7 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
   const b=new Uint8Array(56),view=new DataView(b.buffer)
   b.fill(128,4,8)
   const pointers=new Map()
-  let ws,ready=false,paused=false,exited=false,touchId=0
+  let ws,ready=false,paused=false,exited=false,touchId=0,retries=0
   let screenLock
   async function keepAwake(){
     if(!window.navigator?.wakeLock || screenLock || !ready || paused || exited)return
@@ -222,12 +259,14 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
   }
   function connect(){
     if(paused||exited)return
-    const socket=new WebSocket(endpoint.replace(/^http/,'ws')+'/pad')
+    const socket=new WebSocket(endpoint.startsWith('wss://')?endpoint:endpoint.replace(/^http/,'ws')+'/pad')
     ws=socket
     socket.onopen=()=>socket.send(token)
     socket.onmessage=({data})=>{
       if(ws!==socket||exited)return
+      if(!/^ready:[0-4]$/.test(data)){socket.close();return}
       ready=true
+      retries=0
       keepAwake()
       $('#link').textContent='● P'+(Number(data.split(':')[1])+1)
       $('#link').className='online'
@@ -239,8 +278,11 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
       releaseScreen()
       window.onblur()
       $('#link').className=''
-      $('#link').textContent=e.code===4003?'Scan a new QR code':e.code===4009?'Player busy':hosted?'Check TLS & origin':'Reconnecting…'
-      if(e.code!==4003)setTimeout(()=>{if(ws===socket)connect()},1000)
+      $('#link').textContent=e.code===4003?'Scan a new QR code':e.code===4009?'Player busy':endpoint.startsWith('wss://')?'Invite unavailable':hosted?'Check TLS & origin':'Reconnecting…'
+      if(e.code===4003||paused)return
+      const internet=endpoint.startsWith('wss://')
+      if(internet && ++retries>4){$('#link').textContent='Ask for a new invite';return}
+      setTimeout(()=>{if(ws===socket)connect()},internet?1000*retries:1000)
     }
   }
   function button(i,on){
@@ -393,7 +435,8 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
   setInterval(send,16)
   connect()
 }
-if(window.relaypadManager)controller(window.relaypadManager.origin,window.relaypadManager.hash.slice(1),true)
+if(window.relaypadInvite)controller(window.relaypadInvite.endpoint,window.relaypadInvite.token,true)
+else if(window.relaypadManager)controller(window.relaypadManager.origin,window.relaypadManager.hash.slice(1),true)
 else if(location.hash)controller()
 else if(location.hostname==='127.0.0.1')manager()
 else location.replace('/scan/')
