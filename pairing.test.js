@@ -154,3 +154,12 @@ for(const count of [4,5])test('Ryujinx '+count+'P routes each button and axis to
   assert.equal(result.status,0,result.stderr)
   assert.deepEqual(result.stdout.trim().split('\n').map(line=>JSON.parse(line)),expected)
 })
+
+test('Ryujinx function keys go only to the focused emulator and release on focus loss',{skip:process.platform!=='darwin'},()=>{
+  const rows=bindingsFor(4).map(row=>row.map(([,code])=>code).join(','))
+  const frame='2 0 128 128 0 128 128'
+  const input=[frame,'focus 123',frame,frame,'focus none',frame,'focus 456',frame].join('\n')+'\n'
+  const result=spawnSync('swift',['keys.swift','--dry-run','--trace-focus',...rows,'ryujinx4'],{input,encoding:'utf8'})
+  assert.equal(result.status,0,result.stderr)
+  assert.deepEqual(result.stdout.trim().split('\n'),['123 122 down','123 122 up','456 122 down','456 122 up'])
+})

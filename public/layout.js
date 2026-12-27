@@ -51,6 +51,23 @@ function createLayout(surface,controls,releaseAll){
   const names=controls.map(([label],i)=>label||['Left stick','Right stick','Touchpad'][i-18])
   part.innerHTML=names.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')
   const media=matchMedia('(orientation: portrait)')
+  const lock=find('landscapeLock')
+  let rotated=false
+  // In a portrait viewport the pad is turned clockwise. Use the same
+  // inverse transform for button hits, analog input and editor dragging.
+  function point(e){
+    return rotated?{x:e.clientY,y:-e.clientX}:{x:e.clientX,y:e.clientY}
+  }
+  function rect(el){
+    const r=el.getBoundingClientRect()
+    return rotated?{left:r.top,top:-r.left-r.width,width:r.height,height:r.width}:r
+  }
+  async function requestLandscape(){
+    try{
+      if(lock.checked)await screen.orientation?.lock?.('landscape')
+      else screen.orientation?.unlock?.()
+    }catch{} // Fullscreen may be required. CSS handles the remaining cases.
+  }
   let saved=savedLayouts()
   let editing=false,selected=9,drag=null,layout,geometry,orientation,active
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
@@ -115,7 +132,7 @@ function createLayout(surface,controls,releaseAll){
     bar.hidden=false
     editor.hidden=true
     surface.classList.toggle('editing',false)
-    orientation=media.matches?'portrait':'landscape'
+    orientation=media.matches&&!lock.checked?'portrait':'landscape'
     geometry=padGeometry[orientation]
     const index=saved[orientation]
     load([0,1,2].includes(index)?index:0)
@@ -124,8 +141,8 @@ function createLayout(surface,controls,releaseAll){
     if(!editing)return false
     if(drag)return true
     selected=i
-    const rect=el.getBoundingClientRect()
-    drag={id:e.pointerId,x:e.clientX-rect.left-rect.width/2,y:e.clientY-rect.top-rect.height/2}
+    const r=rect(el),{x,y}=point(e)
+    drag={id:e.pointerId,x:x-r.left-r.width/2,y:y-r.top-r.height/2}
     el.setPointerCapture(e.pointerId)
     render()
     return true
@@ -133,9 +150,9 @@ function createLayout(surface,controls,releaseAll){
   function move(e){
     if(!editing)return false
     if(drag?.id===e.pointerId){
-      const r=surface.getBoundingClientRect()
-      layout[selected].x=clamp((e.clientX-r.left-drag.x)/r.width,0,1)
-      layout[selected].y=clamp((e.clientY-r.top-drag.y)/r.height,0,1)
+      const r=rect(surface),{x,y}=point(e)
+      layout[selected].x=clamp((x-r.left-drag.x)/r.width,0,1)
+      layout[selected].y=clamp((y-r.top-drag.y)/r.height,0,1)
       render()
     }
     return true
@@ -264,10 +281,21 @@ function createLayout(surface,controls,releaseAll){
     catch{alert('Storage unavailable. Changes will last for this session only.')}
     resetView()
   }
-  media.addEventListener('change',resetView)
+  function align(){
+    rotated=media.matches&&lock.checked
+    for(const id of ['pad','tuning'])find(id).classList.toggle('turned',rotated)
+    if(!orientation||orientation!==(media.matches&&!lock.checked?'portrait':'landscape'))resetView()
+    else{drag=null;releaseAll();render()}
+  }
+  const saveChoice=lock.onchange
+  lock.onchange=()=>{saveChoice();align();requestLandscape()}
+  const reset=find('resetTune').onclick
+  find('resetTune').onclick=()=>{reset();align();requestLandscape()}
+  media.addEventListener('change',align)
   new ResizeObserver(render).observe(surface)
-  resetView()
-  return {start,move,end,get editing(){return editing}}
+  align()
+  requestLandscape()
+  return {start,move,end,rect,point,requestLandscape,get rotated(){return rotated},get editing(){return editing}}
 }
 
 function tuneStick(x,y,dead,gain){
@@ -285,7 +313,7 @@ function setupTuning(controls){
     ['rightGain','Right sensitivity',25,250,100],['rightDead','Right deadzone',0,50,8],
     ['gyroGain','Gyro / steering sensitivity',10,300,100]
   ]
-  const flags=['slideFace','floating','invert','sounds']
+  const flags=['landscapeLock','slideFace','floating','invert','sounds']
   const choices={theme:['night','ocean','plum','contrast'],gyroMode:['dsu','aim','steer']}
   const prefs={}
   const from=$('#fromKey'),to=$('#toKey')
@@ -319,7 +347,7 @@ function setupTuning(controls){
     }
     for(const id of flags){
       const input=$('#'+id)
-      prefs[id]=input.checked=typeof data?.[id]==='boolean'?data[id]:id==='slideFace'
+      prefs[id]=input.checked=typeof data?.[id]==='boolean'?data[id]:id==='slideFace'||id==='landscapeLock'
       input.onchange=()=>{prefs[id]=input.checked;save()}
     }
     for(const [id,values] of Object.entries(choices)){

@@ -458,6 +458,11 @@ test('pre-tuning v1 slots survive all template previews, save, reload and recove
   const storage={[key]:JSON.stringify(old)}
   for(const portrait of [false,true]){
     const {elements,controls}=openPad(false,false,false,storage,portrait)
+    assert.equal(elements['#profile'].value,'2')
+    if(portrait){
+      elements['#landscapeLock'].checked=false
+      elements['#landscapeLock'].onchange()
+    }
     assert.equal(elements['#profile'].value,portrait?'1':'2')
     assert.equal(controls[20].hidden,true)
     assert.equal(Math.round(parseFloat(controls[9].style.left)),portrait?240:320)
@@ -513,4 +518,21 @@ test('original relaypad-1 exports import without template metadata and survive r
   assert.equal(next.controls[17].hidden,true)
   assert.equal(Math.round(parseFloat(next.controls[9].style.left)),440)
   assert.equal(next.elements['#size'].value,135)
+})
+
+test('landscape fallback rotates both sticks and touchpad and releases on unlock',()=>{
+  const {controls,bridge,elements,storage}=openPad(false,false,false,{},true)
+  const down=(i,x,y)=>controls[i].onpointerdown({pointerId:i,clientX:x,clientY:y,preventDefault(){}})
+  down(18,50,100)
+  down(19,100,50)
+  down(20,0,100)
+  const frame=bridge.slots[0].state
+  assert.deepEqual([...frame.slice(4,8)],[255,128,128,255])
+  assert.equal(frame.readUInt16LE(22),1919)
+  assert.equal(frame.readUInt16LE(24),941)
+  elements['#landscapeLock'].checked=false
+  elements['#landscapeLock'].onchange()
+  assert.deepEqual([...bridge.slots[0].state.slice(4,8)],[128,128,128,128])
+  assert.equal(bridge.slots[0].state[20],0)
+  assert.equal(openPad(false,false,false,storage,true).elements['#landscapeLock'].checked,false)
 })

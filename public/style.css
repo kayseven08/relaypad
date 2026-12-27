@@ -154,3 +154,27 @@ html:has(#pad:not([hidden])),body:has(#pad:not([hidden])){overflow:hidden;oversc
 #inputStats{font-variant-numeric:tabular-nums}
 #dsuInput,#playerSettings{border:1px solid #43434f;border-radius:12px;padding:12px;margin:6px 0;font-size:14px}
 summary{cursor:pointer}
+
+/* Keep only the controller horizontal, including on phones with OS rotation locked. */
+#pad.turned,#tuning.turned{
+  inset:0 auto auto 0;width:100vh;height:100vw;width:100dvh;height:100dvw;
+  transform-origin:0 0;transform:rotate(90deg) translateY(-100%);
+  padding:env(safe-area-inset-right) max(6px,env(safe-area-inset-bottom)) env(safe-area-inset-left) max(6px,env(safe-area-inset-top))
+}
+#pad.turned #bar,#pad.turned #editor{min-height:42px;gap:4px}
+#pad.turned #bar span{width:auto}
+#pad.turned #size{width:14vh}
+#pad #bar span{overflow:hidden;text-overflow:ellipsis;min-width:44px}
+#pad #bar{flex-wrap:wrap;row-gap:2px}
+#pad #bar span{flex:1 1 44px}
+#pad #bar button{padding-inline:7px}
+#pad #bar button{white-space:nowrap}
+#pad #editor select{min-width:0}
+#pad #surface{min-height:0}
+@media (orientation:portrait){
+  #pad:not(.turned) #bar span{flex-basis:100%}
+}
+@media (max-height:360px),(max-width:360px){
+  #pad #bar,#pad #editor{gap:3px}
+  #pad #bar button,#pad #editor button{padding:5px;font-size:11px;min-height:32px}
+}

@@ -64,7 +64,7 @@ The relay accepts controller frames and handles connection state. The Mac manage
 
 Deploy the updated Pages build for this feature. An existing working relay requires no Worker changes. The group link carries the selected invite credentials in its URL fragment. The picker makes no extra polling requests. Unchanged internet frames are suppressed between 200 ms heartbeats, with continuous analog updates limited to about 31 Hz and digital changes sent immediately. Usage still counts toward Cloudflare quotas. Close unused invites and monitor the dashboard. There is no screen or voice transport.
 
-Keyboard presets send keystrokes to the foreground app. Only invite trusted players, keep the game focused and stop sharing before switching apps. Do not send your host key to other players. If it leaks, stop all sessions and replace the Worker secret using the commands above.
+Ryujinx presets send keys directly to the focused Ryujinx process. Other keyboard presets send keystrokes to the foreground app. Only invite trusted players, keep the game focused and stop sharing before switching apps. Do not send your host key to other players. If it leaks, stop all sessions and replace the Worker secret using the commands above.
 
 - **Host key rejected** — Check the secret on the same Worker and paste the matching key on the Mac.
 - **Relay unavailable** — Verify the Worker URL, internet access and deployment. The Mac needs a live connection for the duration of play.
@@ -97,7 +97,7 @@ Only grant this permission on a trusted setup. Keyboard events go to whichever a
 
 **5P** shares D-pad and left-stick movement within each player. P1–P4 retain right-stick directions. P5 retains R3 but has no right-stick movement. All players keep separate keys.
 
-These presets assume a US keyboard layout. Some extended function keys may be intercepted by macOS. Home, touchpad, motion and analog tilt are outside these keyboard profiles.
+These presets assume a US keyboard layout. Relaypad sends these bindings directly to Ryujinx to avoid global brightness and media shortcuts. Keep the Ryujinx game window focused. Switching away releases held keys. Renamed builds whose app and executable names do not start with Ryujinx may receive no keys. Existing 4P and 5P profiles still work without reinstallation. Home, touchpad, motion and analog tilt are outside these keyboard profiles.
 
 Check movement and A individually to detect a duplicate mapping.
 
@@ -179,6 +179,8 @@ In Safari, **Tap feedback On** lets each control receive a direct tap through a 
 Keep a finger on a face or shoulder button to hold it while another finger moves a stick or presses another button. Sliding onto another face button transfers the press. Sliding into empty space keeps the last button held. Turn off face sliding under Tune to lock each press. D-pad sliding intentionally changes direction. Interrupted touches, lost capture, page blur and disconnections release controls.
 
 ## Customize your phone
+
+The controller defaults to landscape. The scanner and manager can still rotate normally. Where supported, **Expand** requests fullscreen and retries the native orientation lock. If the OS keeps the viewport upright, Relaypad turns the controls sideways with the top toward the left edge of the upright phone. Turn the phone counterclockwise to play. To use your saved portrait layouts, open **Tune**, disable **Lock controller to landscape**, and hold the phone upright. This preference is saved on the device.
 
 **Upgrading from earlier releases** keeps all three slots per orientation and the active selections in the same browser on the same origin. Existing layouts with no tuning preferences start with 0% deadzones and face sliding off to preserve the original controls. Enable sliding in Tune when ready. Original `relaypad-1` exports still import directly.
 

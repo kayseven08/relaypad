@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import ApplicationServices
 
 let testing = CommandLine.arguments.contains("--dry-run")
@@ -11,10 +11,51 @@ guard testing || requestKeyboardAccess() else {
     exit(77)
 }
 var held = Set<CGKeyCode>()
-func update(_ next: Set<CGKeyCode>) {
-    for key in held.symmetricDifference(next) {
-        CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: next.contains(key))?.post(tap: .cghidEventTap)
+var recipient: pid_t?
+var lastCheck: TimeInterval = 0
+let traceFocus = testing && CommandLine.arguments.contains("--trace-focus")
+var simulatedFocus: pid_t?
+
+func focusedRyujinx() -> pid_t? {
+    if testing { return simulatedFocus }
+    guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+    let names = [app.localizedName, app.executableURL?.lastPathComponent, app.bundleURL?.deletingPathExtension().lastPathComponent]
+    guard names.contains(where: { $0?.lowercased().hasPrefix("ryujinx") == true }) else { return nil }
+    return app.processIdentifier
+}
+
+func deliver(_ key: CGKeyCode, down: Bool, to pid: pid_t?) {
+    if testing {
+        print(pid ?? -1, key, down ? "down" : "up")
+        return
     }
+    guard let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { return }
+    if ryujinx {
+        // Never send the extended Ryujinx key set through macOS's global HID tap.
+        guard let pid else { return }
+        event.flags = []
+        event.postToPid(pid)
+    } else {
+        event.post(tap: .cghidEventTap)
+    }
+}
+
+func update(_ next: Set<CGKeyCode>) {
+    if ryujinx {
+        if next.isEmpty && held.isEmpty { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if !testing && next == held && now - lastCheck < 0.05 { return }
+        lastCheck = now
+        let target = focusedRyujinx()
+        if target != recipient {
+            for key in held { deliver(key, down: false, to: recipient) }
+            held.removeAll()
+            recipient = target
+        }
+        guard recipient != nil else { return }
+    }
+    for key in held.subtracting(next) { deliver(key, down: false, to: recipient) }
+    for key in next.subtracting(held) { deliver(key, down: true, to: recipient) }
     held = next
 }
 // DSU bits in descending order, then the left stick.
@@ -47,6 +88,10 @@ var players = Array(repeating: Set<CGKeyCode>(), count: ryujinx ? rows.count : s
 signal(SIGINT, SIG_IGN)
 signal(SIGTERM, SIG_IGN)
 while let line = readLine() {
+    if traceFocus && line.hasPrefix("focus ") {
+        simulatedFocus = pid_t(line.dropFirst(6))
+        continue
+    }
     let data = line.split(separator: " ").compactMap { Int($0) }
     guard data.count == (ryujinx ? 7 : 5), players.indices.contains(data[4]) else { continue }
     let slot = data[4]
@@ -68,6 +113,6 @@ while let line = readLine() {
     }
     players[slot] = next
     let combined = players.reduce(Set<CGKeyCode>()) { $0.union($1) }
-    if testing { print(combined.sorted()) } else { update(combined) }
+    if testing && !traceFocus { print(combined.sorted()) } else { update(combined) }
 }
 update([])

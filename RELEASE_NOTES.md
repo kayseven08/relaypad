@@ -1,3 +1,9 @@
+## Controller and Mac input update
+
+- The controller opens in landscape. Turn off **Lock controller to landscape** in Tune to access saved portrait layouts. The scanner still supports portrait.
+- Ryujinx 4P and 5P send keys directly to the focused emulator to avoid Mac brightness and media shortcuts. No profile reinstall is needed.
+- Stick releases bypass online rate limiting. The controller hides unsupported fullscreen controls and adapts toolbar spacing on small screens.
+
 # Relaypad 1.1.0
 
 - Existing saved layouts and original JSON exports remain compatible. Each slot keeps one previous save for recovery. Returning players can enable face sliding and deadzones under Tune.

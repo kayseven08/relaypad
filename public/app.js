@@ -508,16 +508,16 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
       return
     }
     if(!p||p.i<18)return
-    const {i,el,j}=p,r=el.getBoundingClientRect()
+    const {i,el,j}=p,r=layout.rect(el),pos=layout.point(e)
     const clamp=n=>Math.min(1,Math.max(0,n))
-    let x=clamp((e.clientX-r.left)/r.width),y=clamp((e.clientY-r.top)/r.height)
+    let x=clamp((pos.x-r.left)/r.width),y=clamp((pos.y-r.top)/r.height)
     if(i===20){
       view.setUint16(j+2,Math.round(x*1919),true)
       view.setUint16(j+4,Math.round(y*941),true)
     }else{
       const side=i===18?'left':'right'
-      x=2*(e.clientX-p.originX)/r.width
-      y=2*(e.clientY-p.originY)/r.height
+      x=2*(pos.x-p.originX)/r.width
+      y=2*(pos.y-p.originY)/r.height
       ;[x,y]=tuneStick(x,y,prefs[side+'Dead'],prefs[side+'Gain'])
       b[j]=Math.round((1+x)*127.5)
       b[j+1]=Math.round((1-(i===19&&prefs.invert?-y:y))*127.5)
@@ -538,6 +538,8 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
       b[p.j]=b[p.j+1]=128
       p.el.firstChild.style.transform=''
     }
+    // Do not leave a released stick active until the next network tick.
+    if(p.i>=18)previous=null
     send()
   }
   const surface=$('#surface')
@@ -588,9 +590,9 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
       try{(directTap(e)?e.target:el).setPointerCapture(e.pointerId)}catch{}
       pointers.set(e.pointerId,{i,j,el,directions:i<4?[i]:[]})
       if(i===18||i===19){
-        const r=el.getBoundingClientRect(),p=pointers.get(e.pointerId)
-        p.originX=prefs.floating?e.clientX:r.left+r.width/2
-        p.originY=prefs.floating?e.clientY:r.top+r.height/2
+        const r=layout.rect(el),p=pointers.get(e.pointerId),pos=layout.point(e)
+        p.originX=prefs.floating?pos.x:r.left+r.width/2
+        p.originY=prefs.floating?pos.y:r.top+r.height/2
       }
       if(i>=18)move(e)
       send()
@@ -601,7 +603,7 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
   })
   const layout=createLayout($('#surface'),controls,()=>{
     window.onblur?.()
-    tilt=0;aim=[0,0]
+    tilt=0;aim=[0,0];previous=null
     b.fill(0,32)
     send()
   })
@@ -610,7 +612,13 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
   const endPointer=e=>release(e.pointerId)
   addEventListener('pointerup',endPointer)
   addEventListener('pointercancel',endPointer)
-  window.onblur=()=>Array.from(pointers.keys()).forEach(release)
+  window.onblur=()=>{
+    tilt=0
+    aim=[0,0]
+    Array.from(pointers.keys()).forEach(release)
+    previous=null
+    send()
+  }
   addEventListener('pagehide',window.onblur)
   document.onvisibilitychange=()=>{
     if(exited)return
@@ -618,7 +626,8 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
     if(paused){releaseScreen();window.onblur();ws.close()}
     else if(ws.readyState>=2)connect()
   }
-  $('#leave').onclick=()=>{window.onblur();exited=true;ready=false;releaseScreen();ws.close();if(hosted)location.replace('./')
+  $('#leave').onclick=()=>{try{screen.orientation?.unlock?.()}catch{}
+    window.onblur();exited=true;ready=false;releaseScreen();ws.close();if(hosted)location.replace('./')
     else if(location.hash.endsWith(':scan') && history.length>1)history.back()
     else location.replace('/scan/')}
   $('#full').onclick=async()=>{
@@ -628,10 +637,14 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
     }
     catch{$('#full').textContent='Unavailable'}
   }
-  document.onfullscreenchange=()=>{$('#full').textContent=document.fullscreenElement?'Shrink':'Expand'}
+  document.onfullscreenchange=()=>{
+    $('#full').textContent=document.fullscreenElement?'Shrink':'Expand'
+    if(document.fullscreenElement)layout.requestLandscape()
+  }
+  if(!document.documentElement?.requestFullscreen)$('#full').hidden=true
   function motion({accelerationIncludingGravity:a,rotationRate:r}){
     if(!motionOn||!a||exited||paused||layout.editing)return
-    const angle=(screen.orientation?.angle??window.orientation??0)*Math.PI/180
+    const angle=((screen.orientation?.angle??window.orientation??0)+(layout.rotated?90:0))*Math.PI/180
     const c=Math.cos(angle),s=Math.sin(angle)
     const x=r?.beta||0,y=r?.gamma||0
     const accel=[(a.x*c-a.y*s)/9.80665,a.z/9.80665,(a.x*s+a.y*c)/9.80665]
