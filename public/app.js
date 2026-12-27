@@ -408,7 +408,7 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
     if(!ready||ws.readyState!==1||ws.bufferedAmount>=4096)return
     const now=Date.now()
     if(motionOn&&now-lastSensor>350){tilt=0;aim=[0,0];b.fill(0,32)}
-    const frame=mappedFrame(b,prefs,tilt,aim)
+    const frame=mappedFrame(b,prefs,tilt,aim,pressed)
     if($('#tuning').hidden===false){
       frame.fill(0)
       frame.fill(128,4,8)

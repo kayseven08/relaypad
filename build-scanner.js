@@ -13,7 +13,13 @@ writeFileSync('dist/scan/play.html',html)
 for(const asset of ['layout.js','app.js','style.css'])copyFileSync('public/'+asset,'dist/scan/'+asset)
 const home=readFileSync('scanner/index.html','utf8').replace('<!-- hosted-option -->',
   '<label id="stay"><input type="checkbox" id="hosted"> Stay on this site for HTTPS managers</label>')
-writeFileSync('dist/scan/index.html',home)
+// Keep hosted play in the installed scanner's browsing context. No navigation
+// or session storage is required between a QR scan and the controller.
+const panel=html.slice(html.indexOf('<div id="tuning"'),html.indexOf('<script src="./layout.js"'))
+writeFileSync('dist/scan/index.html',home.replace('</main>',`</main>
+<template id="controllerPanel">${panel}</template>
+<link id="controllerStyle" rel="stylesheet" href="./style.css" media="not all">
+<script src="./layout.js"></script>`))
 const worker=readFileSync('scanner/sw.js','utf8').replace("const assets=[",
   "const assets=['play.html','play.js','layout.js','app.js','style.css',")
 copyFileSync('node_modules/jsqr/dist/jsQR.js','dist/scan/jsQR.js')

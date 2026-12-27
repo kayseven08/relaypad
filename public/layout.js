@@ -278,6 +278,7 @@ function tuneStick(x,y,dead,gain){
 }
 
 function setupTuning(controls){
+  const $=selector=>document.querySelector(selector)
   const key='relaypad.tuning.v1'
   const ranges=[
     ['leftGain','Left sensitivity',25,250,100],['leftDead','Left deadzone',0,50,8],
@@ -346,7 +347,7 @@ function setupTuning(controls){
   return prefs
 }
 
-function mappedFrame(raw,prefs,tilt,aim){
+function mappedFrame(raw,prefs,tilt,aim,pressed){
   const frame=raw.slice()
   frame.fill(0,0,4)
   frame.fill(0,8,20)

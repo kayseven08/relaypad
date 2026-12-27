@@ -198,6 +198,8 @@ Slide a finger between adjacent arrows for diagonal movement. The touchpad accep
 
 ## One scanner bookmark for multiple Macs
 
+**Updating an installed scanner on iPhone or Android** — After the updated Pages build goes live, open the installed scanner online, let the offline cache update, fully close it and reopen it. Look for **Open controller** after scanning. Avoid clearing website data to preserve local layouts. Internet invites and opted-in HTTPS managers open inside the scanner. For regular HTTP managers use the direct link, or **Copy pairing link** and paste it into Safari or Chrome if the installed browser blocks the handoff. Update the Mac app too because it serves the local controller code.
+
 Hosting is optional. The manager shows a local scanner URL ending in `/scan/`. Bookmark it if that Mac is normally running. The .local name uses Bonjour. The Mac’s LAN IPv4 address also works. For a permanent address that works independently of any one Mac, use the release’s `Relaypad-scanner.zip` or build the static scanner from source after running `npm ci`.
 
 ```sh
@@ -206,7 +208,7 @@ npm run build:scanner
 
 Serve the **contents** of `dist/scan/` at one HTTPS origin or subdirectory. On macOS the build also creates `dist/Relaypad-scanner.zip`. Open the URL on the phone and use **Add to Home Screen** or the browser’s install command. The scanner can cache its public files for offline use. It does not cache manager status, credentials or controller traffic.
 
-Tap **Scan manager QR** and confirm the Mac’s address. The phone navigates to the selected manager’s controller, which may open in the browser outside the installed scanner. The Mac must be running and reachable. The scanner accepts private, link-local and shared IPv4 manager addresses. If live scanning is unavailable, choose a QR photo, paste the pairing link or scan with the system camera.
+Tap **Scan manager QR**, allow camera access, center the entire QR code, check the displayed address and tap **Open controller**. The phone navigates to the selected manager’s controller, which may open in the browser outside the installed scanner. The Mac must be running and reachable. The scanner accepts private, link-local and shared IPv4 manager addresses. If live scanning is unavailable, choose a QR photo, paste the pairing link or scan with the system camera.
 
 ### Deploy to Cloudflare Pages
 
@@ -231,7 +233,7 @@ CONTROLLER_ORIGIN=https://pad.example.com LAN_IP=192.168.1.42 \
   CERT=/path/cert.pem KEY=/path/key.pem npm start
 ```
 
-4. Open the manager over HTTPS on the Mac, enable **Stay on this site for HTTPS managers** on your phone, scan and confirm. Allow local network access if the browser requests it. The controller opens a secure WebSocket directly to the Mac. The pairing link is transferred once through session storage and cleared on opening the controls. Reloading requires a rescan.
+4. Open the manager over HTTPS on the Mac, enable **Stay on this site for HTTPS managers** on your phone, scan and confirm. Allow local network access if the browser requests it. The controller opens a secure WebSocket directly to the Mac. The hosted controller opens in the same document without a session storage handoff. Reloading requires a rescan.
 
 The host must serve JavaScript modules and the manifest with appropriate MIME types. If your host uses a Content Security Policy, allow the manager’s WSS endpoint in connect-src. A browser can still restrict connections to local addresses. For connection issues, uncheck the option and use the direct link. HTTP managers always use direct links.
 

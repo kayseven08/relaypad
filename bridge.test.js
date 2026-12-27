@@ -40,7 +40,9 @@ function openPad(hosted=false,safari=false,remote=false,storage={},portrait=fals
   }
   if(remote)window.relaypadInvite={endpoint:'wss://relaypad-link.test.workers.dev/join/mock',token:'test'}
   if(hosted)window.relaypadManager=new URL('https://192.168.0.5:8080/#'+'a'.repeat(32))
-  runInNewContext(readFileSync('public/layout.js','utf8')+'\n'+readFileSync('public/app.js','utf8'),{
+  // layout.js is classic. The app module's private helpers must not leak into it.
+  const source=readFileSync('public/layout.js','utf8')+'\n;(()=>{"use strict";\n'+readFileSync('public/app.js','utf8')+'\n})()'
+  runInNewContext(source,{
     matchMedia:()=>({matches:portrait,addEventListener(){}}),ResizeObserver:class{observe(){}},
     localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},
     location:{hash:'#key',origin:'http://localhost'},window,document,
