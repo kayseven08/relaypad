@@ -33,7 +33,7 @@
 <label>Phone IP<input required id="dsuHost" placeholder="192.168.1.20" inputmode="decimal" pattern="[0-9.]{7,15}"></label>
 <label>UDP port<input required id="dsuPort" type="number" min="1" max="65535" value="26760"></label>
 <label>Source slot<select id="dsuIndex"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
-<button id="dsuConnect">Connect</button>
+<label><input type="checkbox" id="autoRetry" checked> Retry for 30s</label><button id="dsuConnect">Connect</button>
 </form>
 <p id="dsuStatus" role="status"></p>
 </details>
@@ -42,9 +42,16 @@
 <p id="internetInfo">Create a separate invite on each player tab. Keep earlier invites open. Only invite people you trust. Keyboard presets affect the active Mac app.</p>
 <label>Cloudflare Worker URL<input id="worker" type="url" placeholder="https://relaypad-link.…workers.dev" autocomplete="off"></label>
 <label>Host key<input id="hostKey" type="password" autocomplete="off" placeholder="Private Worker secret"></label>
+<div class="actions"><button id="saveWorker">Save in Keychain</button><button id="loadWorker">Load saved</button><button id="forgetWorker">Forget</button></div>
+<p id="vaultStatus" role="status">Load a saved Worker to use its key with the field blank.</p>
 <button id="startShare">Create internet invite</button>
 <button id="stopShare" hidden>Stop sharing</button>
 <p id="shareResult" role="status"></p>
+<details><summary>Shared party link</summary>
+<p>Create an invite on each player tab first. Anyone with the party link can take any selected seat when free. Share only with trusted friends.</p>
+<div class="actions"><label><input type="checkbox" id="include0" disabled>P1</label><label><input type="checkbox" id="include1" disabled>P2</label><label><input type="checkbox" id="include2" disabled>P3</label><label><input type="checkbox" id="include3" disabled>P4</label><label><input type="checkbox" id="include4" disabled>P5</label></div>
+<button id="copyParty" disabled>Copy party link</button>
+<p id="partyStatus" role="status"></p></details>
 </details>
 <canvas></canvas>
 <p id="noNetwork" hidden>Join a local Wi-Fi network or plug in Ethernet. Choose a network above to enable phone pairing. You can still test on this Mac.</p>
@@ -61,11 +68,16 @@
 <g id="parts"></g>
 </svg>
 </div>
+<details id="playerSettings"><summary>Player settings</summary>
+<div class="actions"><input id="nickname" placeholder="Player name" maxlength="16"><input type="color" aria-label="Player color" id="playerColor">
+<select id="swapTarget" aria-label="Swap game outputs with"></select><button id="swapPlayers">Swap game outputs</button></div>
+<p>Names and colors stay on this Mac. Swaps last until the manager restarts. Pairing tabs stay with the same phones.</p></details>
+<p id="inputStats"></p>
 <div class="row"><strong>Phone connection</strong><code id="diagnostics">Waiting for input</code></div>
 <div class="row"><strong>DSU output</strong><code id="dsu">127.0.0.1:26760</code></div>
 <div class="row"><strong>DSU clients</strong><code id="clients">0</code></div>
 <div class="row"><strong>Mac output</strong><select id="mode" aria-label="Native game output">
-<option value="off">Off</option><option value="ryujinx4">Ryujinx keys (4P)</option><option value="ryujinx">Ryujinx keys (5P)</option><option value="multi">Multiplayer keys</option><option value="hollow">Hollow Knight keys</option><option value="generic">Generic keys</option></select></div>
+<option value="off">Off</option><option value="ryujinx4">Ryujinx keys (4P)</option><option value="ryujinx">Ryujinx keys (5P)</option><option value="multi">Multiplayer keys</option><option value="hollow">Hollow Knight keys</option><option value="wasd">WASD action</option><option value="arcade">Arcade keys</option><option value="slides">Presentation remote</option><option value="generic">Generic keys</option></select></div>
 <p id="output" role="status"></p>
 <details id="ryu" hidden>
 <summary>Ryujinx keyboard setup</summary>
@@ -73,6 +85,11 @@
 <p>Quit Ryujinx first. Check settings to see shortcut conflicts. Installation backs up Config.json, replaces selected players, removes Handheld input and disables conflicting Ryujinx shortcuts. Switching to 4P also removes Relaypad P5.</p>
 <button id="checkRyu">Check settings</button>
 <button id="installRyu">Back up &amp; install profiles</button>
+<details><summary>Restore inputs and shortcuts</summary>
+<p>Quit Ryujinx. This replaces all input assignments and hotkeys from a dated backup and saves the current configuration first.</p>
+<button id="listBackups">Find backups</button>
+<select id="backups" aria-label="Backup date"></select>
+<button id="restoreInputs" disabled>Restore selected inputs</button></details>
 <p id="ryuResult" role="status"></p>
 </details>
 <button hidden id="retry">Retry output</button>
@@ -82,10 +99,30 @@
 
 <p>In your emulator’s input settings, add the DSU output above and map Players 1–4 to slots 0–3. P5 uses port 26761, slot 0. For Ryujinx, install the keyboard bindings from the README and select Ryujinx keys.</p>
 </main>
+<div id="tuning" hidden>
+<div class="settings">
+<div class="row"><h2>Controller settings</h2><button id="doneTune">Done</button></div>
+<p>Saved on this device. Use Layout to move or resize buttons.</p>
+<div id="ranges"></div>
+<label><input type="checkbox" id="slideFace"> Slide between face buttons</label>
+<label><input type="checkbox" id="floating"> Center sticks where I touch</label>
+<label><input type="checkbox" id="invert"> Invert right stick Y</label>
+<label><input type="checkbox" id="sounds"> Button click sounds</label>
+<label>Theme <select id="theme"><option value="night">Midnight</option><option value="ocean">Ocean</option><option value="plum">Plum</option><option value="contrast">High contrast</option></select></label>
+<h3>Button mapping</h3>
+<label>Physical button <select id="fromKey"></select></label>
+<label>Send as <select id="toKey"></select></label>
+<h3>Motion</h3>
+<label>Output <select id="gyroMode"><option value="dsu">DSU sensors</option><option value="aim">Gyro aim + DSU</option><option value="steer">Tilt steering + DSU</option></select></label>
+<p>Enable Motion on the controller over HTTPS. Hold still at your neutral angle while calibrating.</p>
+<button id="calibrate">Calibrate</button> <output id="sensorState">Motion off</output>
+<p><button id="resetTune">Reset tuning and mappings</button></p>
+</div></div>
 <div hidden id="pad">
-<div id="bar"><span id="link">Connecting…</span><button id="edit">Layout</button><button id="haptics" title="Tap to change press feedback">Haptics</button><button id="motion">Motion</button><button id="full">Expand</button><button id="leave">Exit</button></div>
+<div id="bar"><span id="link">Connecting…</span><button id="tune">Tune</button><button id="edit">Layout</button><button id="haptics" title="Tap to change press feedback">Haptics</button><button id="motion">Motion</button><button id="full">Expand</button><button id="leave">Exit</button></div>
 <div id="editor" hidden>
-<select id="profile" aria-label="Saved layout"><option value="0">Layout 1</option><option value="1">Layout 2</option><option value="2">Layout 3</option><option value="export">Export layout…</option><option value="import">Import layout…</option></select>
+<select id="preset" aria-label="Apply template"><option value="">Templates</option><option value="standard">Classic</option><option value="switch">Switch / Ryujinx</option><option value="xbox">Xbox</option><option value="ps">PlayStation</option><option value="smash">Smash</option><option value="kart">Mario Kart</option><option value="party">Mario Party</option><option value="platform">Platformer</option><option value="arcade">Arcade</option><option value="slides">Presentation</option></select>
+<select id="profile" aria-label="Saved layout"><option value="0">Layout 1</option><option value="1">Layout 2</option><option value="2">Layout 3</option><option id="previousLayout" value="previous" disabled>Previous save</option><option value="export">Export layout…</option><option value="import">Import layout…</option></select>
 <input hidden id="upload" type="file" accept=".json,application/json">
 <select id="part" aria-label="Control to edit"></select>
 <input id="size" type="range" min="60" max="170" step="5" aria-label="Control size">

@@ -1,4 +1,4 @@
-import {target,internetTarget} from './target.js'
+import {target,internetTarget,partySeats} from './target.js'
 const $=s=>document.querySelector(s)
 const video=$('video'),button=$('#scan'),photo=$('#photo')
 const canvas=document.createElement('canvas')
@@ -20,6 +20,21 @@ if(hosted){
 function pair(raw){
   stop()
   try{
+    const seats=partySeats(raw)
+    if(seats){
+      if(location.origin!=='https://relaypad-82n.pages.dev'){location.assign(raw);return}
+      const party=$('#party')
+      party.hidden=false
+      party.textContent='Choose a player. If a seat is busy, reopen the link and choose another.'
+      for(const {player,invite} of seats){
+        const choice=document.createElement('button')
+        choice.textContent='Join as Player '+player
+        choice.onclick=()=>pair(invite)
+        party.append(choice)
+      }
+      party.scrollIntoView()
+      return
+    }
     const remote=internetTarget(raw)
     if(remote){
       if(location.origin!=='https://relaypad-82n.pages.dev'){location.assign(raw);return}
@@ -109,7 +124,7 @@ if(isSecureContext && 'serviceWorker' in navigator){
 }
 
 function openInvite(){
-  if(!location.hash.startsWith('#join='))return
+  if(!/^#(join|party)=/.test(location.hash))return
   const invite=location.href
   history.replaceState(null,'',location.pathname)
   pair(invite)

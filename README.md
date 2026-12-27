@@ -38,8 +38,14 @@ openssl rand -hex 32 | tr -d '\n' | pbcopy
 pbpaste | npx wrangler@4 secret put HOST_KEY --config relay/wrangler.jsonc
 ```
 
-4. In the updated Mac app, open **Network settings**, uncheck **Offline mode** and choose **Apply**. Choose an unoccupied player tab and open **Play over the internet**. Enter the Worker URL and host key, then select **Create internet invite**. The URL is remembered locally. The host key stays in memory for this session.
+4. In the updated Mac app, open **Network settings**, uncheck **Offline mode** and choose **Apply**. Choose an unoccupied player tab and open **Play over the internet**. Enter the Worker URL and host key, then select **Create internet invite**. By default the credentials stay in the open manager. Optionally click **Save in Keychain** to store one Worker URL and host key in macOS Keychain.
 5. Share only the resulting invite link or QR with the intended player. They can open it directly or paste it on Pages. Confirm the connection on the phone. Test with Wi-Fi off on the phone and verify that only the invited player lights up in the manager. Create separate invites for other slots.
+
+### Saved Worker credentials
+
+Click **Load saved** on the Mac to fill the URL. Leave the key blank. The Mac reads the saved key when creating an invite and checks that the URL exactly matches the saved Worker. Only the URL is returned to the page. Saving replaces the previous record. Approve macOS Keychain access only for your own Relaypad build. Rebuilding the ad hoc signed app may prompt again.
+
+**Forget** removes the saved entry. Stop active invites separately. To rotate the key, update the Worker secret and save the new value on the Mac. Saving locally never changes the Cloudflare secret. Keep credentials out of Pages, Git and invite messages.
 
 ### Play with multiple people online
 
@@ -53,6 +59,10 @@ Use one Mac manager and one Worker for the whole game. Each phone needs a differ
 ### Session controls and privacy
 
 The relay accepts controller frames and handles connection state. The Mac manager, settings, Ryujinx setup and DSU endpoints remain local. Traffic is encrypted to and from Cloudflare. The relay can see the input and invitation credential. Use a Worker you own. Anyone with the full invite can reconnect to its free slot until the invite expires after two hours or you revoke it. **Stop sharing** ends that slot’s internet access. Switching mode, changing network address or quitting the manager stops all sharing.
+
+**Shared party link** lets trusted friends choose seats. Create individual invites first, open the shared link panel, select the invited slots and copy the party link. Send the same link to the group. Seats are claimed on connection. If a seat is busy, reopen the link and pick another. For a private seat, leave it unchecked and send its own invite separately. Revoke a seat with **Stop sharing**. Changing the checkboxes does not revoke an earlier link.
+
+Deploy the updated Pages build for this feature. An existing working relay requires no Worker changes. The group link carries the selected invite credentials in its URL fragment. The picker makes no extra polling requests. Unchanged internet frames are suppressed between 200 ms heartbeats, with continuous analog updates limited to about 31 Hz and digital changes sent immediately. Usage still counts toward Cloudflare quotas. Close unused invites and monitor the dashboard. There is no screen or voice transport.
 
 Keyboard presets send keystrokes to the foreground app. Only invite trusted players, keep the game focused and stop sharing before switching apps. Do not send your host key to other players. If it leaks, stop all sessions and replace the Worker secret using the commands above.
 
@@ -135,6 +145,20 @@ Open **Network settings** in the manager to check the connection.
 
 Offline mode accepts phones on the selected local subnet and disables connections from a separate hosted website. Standard mode allows routed clients and a configured HTTPS website. Both modes keep manager controls on the Mac. The desktop app uses unencrypted HTTP, so use a private network and keep pairing links private.
 
+## Manager shortcuts and diagnostics
+
+Under **Player settings**, rename or color each pairing tab. **Swap game outputs** routes two phones to each other’s game slots, including keyboard and DSU output. Look at **Game P** to see the current destination. Names and colors stay in local browser storage. Swaps last until restart. The manager shows received frames per second, smoothed variation in arrival spacing, and skipped DSU sequence numbers. Internet idle suppression deliberately lowers the reported frame rate.
+
+Minimize the Mac app to keep playing. Its menu bar gamepad icon reopens the window, disables keyboard output or quits. Under **Ryujinx keyboard setup**, quit Ryujinx and choose **Restore inputs and shortcuts → Find backups**. Select a backup made before the change. Restore replaces input mappings, assignments and shortcuts while retaining other settings and saving another backup. Profile files remain on disk.
+
+Additional single-player keyboard presets accept Game P1.
+
+| Preset | Movement | A / B / X / Y | L1 / R1 |
+| --- | --- | --- | --- |
+| WASD action | WASD | Space / E / R / F | T / Q |
+| Arcade keys | Arrows | Z / X / A / S | P / D |
+| Presentation remote | Arrows | Space / Backspace / B / W | Page Up / Page Down |
+
 ## Connect the DSUController phone app
 
 1. Join the Mac and phone to the same trusted Wi-Fi network. Allow local network access on both devices. Internet access is optional.
@@ -142,7 +166,7 @@ Offline mode accepts phones on the selected local subnet and disables connection
 3. Pick a free player in the Mac manager and expand **Connect DSUController app**. Enter the phone IP and port. Use source slot 0 unless the app reports another slot. Click **Connect**.
 4. Check for **Receiving** and press a button to verify the manager preview. Choose a keyboard preset for Ryujinx or use the usual localhost DSU outputs. Use **Disconnect** to free the player.
 
-Each phone can use slot 0 on its own IP. Repeat for other players or mix with web controllers. A source belongs to one player at a time. The manager subscribes directly over UDP on the selected subnet. Cloudflare invites only carry web controller input. If no packets arrive within five seconds, check the address, source slot and Wi-Fi client isolation. After input starts, 750 ms of silence releases held controls and ends the connection.
+Each phone can use slot 0 on its own IP. Repeat for other players or mix with web controllers. A source belongs to one player at a time. The manager subscribes directly over UDP on the selected subnet. Cloudflare invites only carry web controller input. The manager remembers the last submitted DSU endpoint per tab locally. After input starts, 750 ms of silence releases held controls. With **Retry for 30s** enabled, the subscription stays open during a short interruption. Without it the initial timeout is five seconds. Check the address, source slot and Wi-Fi client isolation if no input arrives.
 
 ## Haptics and holds
 
@@ -152,13 +176,23 @@ Tap **Haptics** to cycle Light, Firm and Off on browsers with the Vibration API.
 
 In Safari, **Tap feedback On** lets each control receive a direct tap through a native switch. A system tick may occur on release. Slides and long holds may be silent. Browser and device settings can suppress it. **Visual only** means the browser exposes neither method. This is local input feedback. The game does not send rumble through these presets.
 
-Keep a finger on a face or shoulder button to hold it while another finger moves a stick or presses another button. Sliding outside a face button keeps it held until the last finger lifts. D-pad sliding intentionally changes direction. Interrupted touches, lost capture, page blur and disconnections release controls.
+Keep a finger on a face or shoulder button to hold it while another finger moves a stick or presses another button. Sliding onto another face button transfers the press. Sliding into empty space keeps the last button held. Turn off face sliding under Tune to lock each press. D-pad sliding intentionally changes direction. Interrupted touches, lost capture, page blur and disconnections release controls.
 
 ## Customize your phone
 
+**Upgrading from earlier releases** keeps all three slots per orientation and the active selections in the same browser on the same origin. Existing layouts with no tuning preferences start with 0% deadzones and face sliding off to preserve the original controls. Enable sliding in Tune when ready. Original `relaypad-1` exports still import directly.
+
+After replacing a saved layout, choose **Layout → the layout dropdown → Previous save** in that slot and orientation. Preview the result and tap **Save** to restore it or **Cancel** to leave the current version intact. Each slot keeps one previous version starting with this update. Export a file before clearing website data or changing the controller origin.
+
+Open **Tune** to change the left and right sticks independently. Start at 100% sensitivity and 8% deadzone. Increase the deadzone if small touches move your character. Increase sensitivity to reach full movement sooner. Floating centers use the first touch inside the stick. Right-stick inversion, button remapping, four themes and optional click sounds are saved per browser origin across layouts. Remapping changes the outgoing DSU button, including when the Mac converts it to a key. The tuning screen sends neutral input.
+
+For sensors use HTTPS, tap **Motion** and grant access. In **Tune**, choose raw DSU, gyro aim (right stick) or tilt steering (left stick). Hold the device still and press **Calibrate** for 30 samples. Recalibrate after rotating. Calibration lasts for this session. Tap Motion again to stop sensors. Keyboard output uses digital thresholds even with motion.
+
+In **Layout**, select a save slot, then **Templates**. Switch / Ryujinx places A on the right. Xbox and PlayStation use their familiar button labels. Smash retains both sticks, Kart and Party simplify the controls, and Platformer, Arcade and Presentation emphasize buttons. Templates change the phone layout. Choose the corresponding Mac output separately.
+
 Tap **Layout**. Drag controls, use the slider to resize, or select a control by name to hide or restore it. **Reset** previews the defaults. **Save** stores and activates the profile. **Cancel** drops unsaved changes. Save before rotating or changing profiles.
 
-Each orientation has three layouts in local browser storage. They are shared across player slots at the same manager address. To move a layout to another phone or manager, choose **Export layout** from the layout menu. Open the destination in the same orientation, select a profile, choose **Import layout**, review it and tap **Save**. The JSON contains geometry and visibility only.
+Each orientation has three layouts in local browser storage. They are shared across player slots at the same manager address. To move a layout to another phone or manager, choose **Export layout** from the layout menu. Open the destination in the same orientation, select a profile, choose **Import layout**, review it and tap **Save**. The JSON contains geometry, visibility and the template name. Tuning is separate.
 
 Slide a finger between adjacent arrows for diagonal movement. The touchpad accepts two fingers. Click sends a touchpad press. Tap **Expand** to toggle fullscreen where supported. The controller requests a screen wake lock during play when the browser permits it. Backgrounding the page disconnects the phone and returning attempts to reconnect.
 

@@ -1,3 +1,13 @@
+# Relaypad 1.1.0
+
+- Existing saved layouts and original JSON exports remain compatible. Each slot keeps one previous save for recovery. Returning players can enable face sliding and deadzones under Tune.
+- Tune each stick, remap buttons, slide between face buttons and calibrate gyro aim or tilt steering. Choose a theme and optional click sounds.
+- Start from console, game and presentation templates. Save separate portrait and landscape layouts.
+- Share one private party link for up to five invited players. Deploy the new Pages build. Existing Workers need no update. Game video and audio still need separate sharing.
+- Optionally save the Worker URL and host key in macOS Keychain. Load the URL with the key field blank. Forget removes the saved entry.
+- Name players, swap game outputs, inspect input timing and retry interrupted DSU subscriptions. Restore Ryujinx inputs and hotkeys from a dated backup.
+- The Mac menu bar now offers quick access to the manager and keyboard shutoff. Additional keyboard presets cover WASD games, arcade controls and presentations.
+
 # Relaypad Beta Preview — Offline play and phone feedback
 
 You can now take Relaypad on a trip without setting up a hosted website. Connect your Mac and up to four phones to a private Wi-Fi network, open Relaypad, and scan a different player code on each phone. The router can stay disconnected from the internet.

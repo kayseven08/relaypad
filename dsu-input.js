@@ -13,8 +13,8 @@ export function decodePad(msg,index){
   return Buffer.concat([msg.subarray(36,68),msg.subarray(76)])
 }
 
-export function attachDSU(lobby,keyboard,active,slot,host,port,index,socketFactory=createSocket){
-  const player=lobby.players[slot],route=lobby.routes[slot]
+export function attachDSU(lobby,keyboard,active,slot,host,port,index,socketFactory=createSocket,retry=false){
+  const player=lobby.players[slot]
   if(!active || !isIPv4(host) || host===active.address || !Number.isInteger(port) ||
      port<1 || port>65535 || ![0,1,2,3].includes(index))throw Error('Check phone IP, port and slot.')
   const local=active.address.split('.'),peer=host.split('.')
@@ -25,7 +25,7 @@ export function attachDSU(lobby,keyboard,active,slot,host,port,index,socketFacto
   const udp=socketFactory('udp4')
   const subscribe=packet(0x100002,Buffer.from([1,index,0,0,0,0,0,0]),'DSUC')
   let timer,sequence
-  const phone={source,close(){
+  const phone={source,retry,restart(){sequence=undefined},close(){
     clearInterval(timer)
     udp.close()
   }}
@@ -43,10 +43,9 @@ export function attachDSU(lobby,keyboard,active,slot,host,port,index,socketFacto
     if(!frame)return
     const counter=msg.readUInt32LE(32)
     if(sequence!==undefined && ((counter-sequence)|0)<=0)return
-    if(!route.bridge.input(frame,route.index))return
+    if(!lobby.routeInput(frame,slot))return
+    if(sequence!==undefined)player.stats.missing+=((counter-sequence)>>>0)-1
     sequence=counter
-    player.last=Date.now()
-    keyboard.input(frame,slot)
   })
   udp.bind(0,active.address,()=>{
     if(player.phone!==phone)return

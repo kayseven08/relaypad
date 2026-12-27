@@ -6,6 +6,11 @@ import QR from 'qrcode-terminal/vendor/QRCode/index.js'
 const site='https://relaypad-82n.pages.dev'
 const random=()=>randomBytes(16).toString('hex')
 
+export function validateWorker(origin,key){
+    if(!/^https:\/\/relaypad-link\.[a-z0-9-]+\.workers\.dev$/.test(origin) ||
+      !/^[a-zA-Z0-9_-]{32,128}$/.test(key))throw Error('Invalid Worker URL or host key')
+}
+
 export function internet(lobby,Socket=WebSocket){
   const sessions=new Map()
   function stop(slot){
@@ -18,8 +23,7 @@ export function internet(lobby,Socket=WebSocket){
   }
   function stopAll(){for(const slot of sessions.keys())stop(slot)}
   function open(slot,origin,key){
-    if(!/^https:\/\/relaypad-link\.[a-z0-9-]+\.workers\.dev$/.test(origin) ||
-      !/^[a-zA-Z0-9_-]{32,128}$/.test(key))throw Error('Invalid Worker URL or host key')
+    validateWorker(origin,key)
     if(lobby.players[slot].phone)throw Error('Disconnect this player first')
     stop(slot)
     const room=random(),secret=random()

@@ -11,6 +11,16 @@ final class Manager: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     var browser: WKWebView!
     var quitting = false
     var started = false
+    var statusItem: NSStatusItem!
+
+    @objc func showManager() {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func stopOutput() {
+        browser.evaluateJavaScript("document.querySelector('#mode').value='off';document.querySelector('#mode').dispatchEvent(new Event('change'))")
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -28,6 +38,14 @@ final class Manager: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         menu.addItem(editItem)
         editItem.submenu = edit
         NSApp.mainMenu = menu
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "Relaypad")
+        let quick = NSMenu()
+        quick.addItem(withTitle: "Show Relaypad", action: #selector(showManager), keyEquivalent: "").target = self
+        quick.addItem(withTitle: "Disable keyboard output", action: #selector(stopOutput), keyEquivalent: "").target = self
+        quick.addItem(.separator())
+        quick.addItem(withTitle: "Quit Relaypad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        statusItem.menu = quick
         window = NSWindow(contentRect: NSMakeRect(0, 0, 1050, 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)

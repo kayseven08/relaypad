@@ -31,15 +31,15 @@ try{
   else console.warn('Local build only. Supply NODE_LICENSE for this runtime before distributing.')
   writeFileSync(join(res,'runtime.txt'),'Node '+version+' · '+arch+'\nhttps://github.com/nodejs/node/blob/v'+version+'/LICENSE\n')
   copyFileSync(runtime,join(bin,'node'))
-  for(const file of ['server.js','internet.js','ryujinx.js','network.js','dsu.js','dsu-input.js','icons.js','keyboard.js','bindings.js','lobby.js','report.js','package.json','public','scanner'])
+  for(const file of ['server.js','vault.js','internet.js','ryujinx.js','network.js','dsu.js','dsu-input.js','icons.js','keyboard.js','bindings.js','lobby.js','report.js','package.json','public','scanner'])
     cpSync(file,join(root,file),{recursive:true})
   for(const pkg of ['qrcode-terminal','jsqr','ws'])
     cpSync('node_modules/'+pkg,join(root,'node_modules',pkg),{recursive:true})
-  for(const [file,exe] of [['keys.swift','relaypad-keys'],['mac/main.swift','Relaypad']]){
+  for(const [file,exe] of [['mac/vault.swift','relaypad-vault'],['keys.swift','relaypad-keys'],['mac/main.swift','Relaypad']]){
     run('swiftc','-module-cache-path',join(tmpdir(),'relaypad-swift-modules'),
       '-target',arch+'-apple-macos14','-O',file,'-o',join(bin,exe))
   }
-  for(const file of ['node','relaypad-keys','Relaypad'])
+  for(const file of ['node','relaypad-keys','relaypad-vault','Relaypad'])
     run('codesign','--force','--sign','-',join(bin,file))
   run('codesign','--force','--sign','-',app)
   run('codesign','--verify','--deep','--strict',app)

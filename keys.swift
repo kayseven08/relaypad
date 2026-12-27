@@ -18,10 +18,14 @@ func update(_ next: Set<CGKeyCode>) {
     held = next
 }
 // DSU bits in descending order, then the left stick.
-let hollow = CommandLine.arguments.last == "hollow"
-let solo: [CGKeyCode] = hollow
-    ? [123,125,124,126,53,36,48,4,7,6,0,2,8,48,14,31]
-    : [123,125,124,126,36,8,9,48,7,49,6,16,14,12,2,0]
+let solo: [CGKeyCode]
+switch CommandLine.arguments.last {
+case "hollow": solo = [123,125,124,126,53,36,48,4,7,6,0,2,8,48,14,31]
+case "wasd": solo = [0,1,2,13,36,8,9,48,15,49,14,3,12,17,38,40]
+case "arcade": solo = [123,125,124,126,36,8,9,48,0,6,7,1,2,35,3,4]
+case "slides": solo = [123,125,124,126,36,115,119,53,11,49,51,13,121,116,124,123]
+default: solo = [123,125,124,126,36,8,9,48,7,49,6,16,14,12,2,0]
+}
 // Left, down, right, up, X, A, B, Y. No shared keys between players.
 let shared: [[CGKeyCode]] = [
     [123,125,124,126,8,6,7,9],

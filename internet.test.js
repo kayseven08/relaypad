@@ -132,3 +132,26 @@ test('five simultaneous internet invites keep inputs and revocation independent'
   relay.stopAll()
   assert.ok(lobby.players.every(p=>!p.phone))
 })
+
+import {partySeats} from './scanner/target.js'
+import {backups,restoreInputs} from './ryujinx.js'
+test('party credentials are restricted to known Worker links and distinct seats',()=>{
+  const part=url.slice(8)+'/'+'a'.repeat(32)+'/'+'b'.repeat(32)
+  const party=origin+'/#party=0'+part+',4'+part
+  assert.deepEqual(partySeats(party).map(x=>x.player),[1,5])
+  assert.throws(()=>partySeats(party.replace(',4',',0')))
+  assert.throws(()=>partySeats(party.replace('workers.dev','example.net')))
+})
+
+test('Ryujinx rollback restores inputs while preserving newer non-input settings',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'relaypad-backups-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const path=join(dir,'Config.json')
+  writeFileSync(path,JSON.stringify({input_config:[],hotkeys:{pause:'F5'}}))
+  install(4,path)
+  const id=backups(path)[0]
+  writeFileSync(path,JSON.stringify({...JSON.parse(readFileSync(path)),volume:20}))
+  assert.throws(()=>restoreInputs('../Config.json',path))
+  restoreInputs(id,path)
+  assert.deepEqual(JSON.parse(readFileSync(path)),{input_config:[],hotkeys:{pause:'F5'},volume:20})
+})

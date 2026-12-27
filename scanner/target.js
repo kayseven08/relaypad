@@ -14,3 +14,17 @@ export function internetTarget(raw){
   if(!match)return null
   return {endpoint:'wss://'+match[1]+'/join/'+match[2],token:match[3]}
 }
+
+export function partySeats(raw){
+  const prefix='https://relaypad-82n.pages.dev/#party='
+  if(!raw.startsWith(prefix))return null
+  const entries=raw.slice(prefix.length).split(',')
+  const seen=new Set()
+  if(entries.length>5)throw Error('Too many seats')
+  return entries.map(entry=>{
+    const seat=entry[0],invite='https://relaypad-82n.pages.dev/#join='+entry.slice(1)
+    if(!/^[0-4]$/.test(seat)||seen.has(seat)||!internetTarget(invite))throw Error('Invalid party link')
+    seen.add(seat)
+    return {player:Number(seat)+1,invite}
+  })
+}

@@ -22,7 +22,7 @@ test('discovery, version and invalid requests',()=>{
   assert.equal(bridge.input(Buffer.alloc(55)),false)
   assert.equal(bridge.input(Buffer.alloc(56,255)),false)
 })
-function openPad(hosted=false,safari=false){
+function openPad(hosted=false,safari=false,remote=false,storage={},portrait=false){
   const bridge=new Bridge()
   let socket,flush,events={},sent
   function element(){
@@ -38,17 +38,17 @@ function openPad(hosted=false,safari=false){
     window.navigator={maxTouchPoints:5}
     elements['#feedbackSwitch']={firstElementChild:{switch:true,cloneNode:()=>({...element(),setAttribute(){}})}}
   }
+  if(remote)window.relaypadInvite={endpoint:'wss://relaypad-link.test.workers.dev/join/mock',token:'test'}
   if(hosted)window.relaypadManager=new URL('https://192.168.0.5:8080/#'+'a'.repeat(32))
-  const storage={}
   runInNewContext(readFileSync('public/layout.js','utf8')+'\n'+readFileSync('public/app.js','utf8'),{
-    matchMedia:()=>({matches:false,addEventListener(){}}),ResizeObserver:class{observe(){}},
+    matchMedia:()=>({matches:portrait,addEventListener(){}}),ResizeObserver:class{observe(){}},
     localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},
     location:{hash:'#key',origin:'http://localhost'},window,document,
     screen:{orientation:{angle:0}},isSecureContext:true,DeviceMotionEvent:{},
     addEventListener:(k,v)=>events[k]=v,setInterval:f=>flush=f,
     WebSocket:class{
       constructor(url){this.url=url;socket=this;this.readyState=1;this.bufferedAmount=0}
-      send(b){if(typeof b==='string')this.token=b;else assert.ok(bridge.input(Buffer.from(b)))}
+      send(b){this.count=(this.count||0)+1;if(typeof b==='string')this.token=b;else assert.ok(bridge.input(Buffer.from(b)))}
     }
   })
   socket.onopen()
@@ -323,4 +323,192 @@ test('Safari lets the native switch receive taps while tracking game input',()=>
   assert.equal(bridge.slots[0].state[1],0)
   elements['#haptics'].onclick()
   assert.ok(target.disabled)
+})
+
+test('page includes the controls referenced by the manager and editor',()=>{
+  const html=readFileSync('public/index.html','utf8')
+  const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1])
+  assert.equal(ids.length,new Set(ids).size)
+  for(const file of ['public/app.js','public/layout.js']){
+    const js=readFileSync(file,'utf8')
+    for(const [,id] of js.matchAll(/(?:\$\('#|find\(')(\w+)'\)/g))assert.ok(ids.includes(id),id)
+  }
+})
+
+test('independent radial deadzones, sensitivity, inversion and custom mappings',()=>{
+  const {elements,controls,bridge,storage,flush}=openPad()
+  const change=(id,v)=>{elements['#'+id].value=v;elements['#'+id].oninput()}
+  change('leftDead',25)
+  change('rightGain',200)
+  elements['#invert'].checked=true
+  elements['#invert'].onchange()
+  const down=(i,x,y)=>controls[i].onpointerdown({pointerId:i,clientX:x,clientY:y,preventDefault(){}})
+  down(18,60,50)
+  down(19,50,20)
+  flush()
+  assert.deepEqual([...bridge.slots[0].state.slice(4,8)],[128,128,128,0])
+  assert.equal(JSON.parse(storage['relaypad.tuning.v1']).leftDead,25)
+  elements['#toKey'].value='14'
+  elements['#toKey'].onchange()
+  down(9,50,50)
+  assert.equal(bridge.slots[0].state[1],2)
+  assert.equal(bridge.slots[0].state[18],255)
+})
+
+test('face slide switches immediately without dropping another held finger',()=>{
+  const {controls,events,bridge}=openPad()
+  controls[10].getBoundingClientRect=()=>({left:120,top:0,width:100,height:100})
+  for(const pointerId of [1,2])controls[9].onpointerdown({pointerId,preventDefault(){}})
+  controls[9].onpointermove({pointerId:1,clientX:170,clientY:50})
+  assert.equal(bridge.slots[0].state[1],96)
+  events.pointerup({pointerId:2})
+  assert.equal(bridge.slots[0].state[1],32)
+  events.pointerup({pointerId:1})
+  assert.equal(bridge.slots[0].state[1],0)
+})
+
+test('gyro aim, stationary calibration and disabling motion return neutral',()=>{
+  const {elements,events,bridge,flush}=openPad()
+  const mode=elements['#gyroMode']
+  mode.value='aim'
+  mode.onchange()
+  elements['#motion'].onclick()
+  const motion=()=>events.devicemotion({accelerationIncludingGravity:{x:0,y:0,z:9.8},rotationRate:{alpha:120}})
+  motion()
+  flush()
+  assert.equal(bridge.slots[0].state[6],255)
+  elements['#calibrate'].onclick()
+  for(let i=0;i<30;i++)motion()
+  flush()
+  assert.equal(bridge.slots[0].state[6],128)
+  elements['#motion'].onclick()
+  assert.equal(bridge.slots[0].state.readFloatLE(40),0)
+})
+
+test('templates save locally and cancel reverts unsaved edits',()=>{
+  const {elements,controls,storage}=openPad()
+  const apply=value=>{
+    elements['#edit'].onclick()
+    elements['#preset'].value=value
+    elements['#preset'].onchange()
+  }
+  apply('switch')
+  elements['#save'].onclick()
+  assert.equal(JSON.parse(storage['relaypad.layouts.v1'])['landscape.template.0'],'switch')
+  assert.ok(parseFloat(controls[9].style.left)>parseFloat(controls[10].style.left))
+  apply('arcade')
+  assert.equal(controls[18].hidden,true)
+  elements['#cancel'].onclick()
+  assert.equal(controls[18].hidden,false)
+})
+
+test('output swaps keep controller ownership and route held buttons independently',()=>{
+  const bridge=new Bridge(),calls=[]
+  const lobby=createLobby('http://localhost',bridge,{input:(frame,n)=>calls.push([frame?.[1],n])},()=>{})
+  const a=Buffer.alloc(56),b=Buffer.alloc(56)
+  a[1]=1;b[1]=2
+  lobby.routeInput(a,0)
+  lobby.routeInput(b,1)
+  lobby.swap(0,1)
+  assert.deepEqual(calls.slice(-2),[[1,1],[2,0]])
+  lobby.reset(0)
+  assert.equal(bridge.slots[1].state,null)
+  assert.equal(bridge.slots[0].state[1],2)
+})
+
+test('internet mode skips duplicate frames but preserves rapid press and release',()=>{
+  const {socket,controls,events,flush,bridge}=openPad(false,false,true)
+  const initial=socket.count
+  for(let i=0;i<20;i++)flush()
+  assert.equal(socket.count,initial)
+  controls[9].onpointerdown({pointerId:1,preventDefault(){}})
+  assert.equal(bridge.slots[0].state[1],64)
+  events.pointerup({pointerId:1})
+  assert.equal(bridge.slots[0].state[1],0)
+  assert.equal(socket.count,initial+2)
+})
+
+test('DSU retry releases keys immediately and keeps the seat only for the grace period',()=>{
+  const bridge=new Bridge(),calls=[]
+  const lobby=createLobby('http://localhost',bridge,{input:(f,i)=>calls.push(f?.[0])},()=>{})
+  let restarts=0
+  lobby.players[0].phone={source:'DSU',retry:true,restart(){restarts++},close(){}}
+  lobby.routeInput(Buffer.alloc(56),0)
+  const now=lobby.players[0].last
+  lobby.expire(now+800)
+  assert.equal(restarts,1)
+  assert.equal(calls.at(-1),undefined)
+  assert.equal(bridge.slots[0].state,null)
+  lobby.expire(now+31000)
+  assert.equal(lobby.players[0].phone,null)
+})
+
+test('pre-tuning v1 slots survive all template previews, save, reload and recovery',()=>{
+  const key='relaypad.layouts.v1'
+  const old={landscape:2,portrait:1}
+  for(const orientation of ['landscape','portrait']){
+    for(let slot=0;slot<3;slot++){
+      old[orientation+'.'+slot]=Array.from({length:21},(_,i)=>({
+        x:.2+slot*.1,y:.65,w:68,h:68,scale:110+slot,hidden:i===20
+      }))
+    }
+  }
+  const storage={[key]:JSON.stringify(old)}
+  for(const portrait of [false,true]){
+    const {elements,controls}=openPad(false,false,false,storage,portrait)
+    assert.equal(elements['#profile'].value,portrait?'1':'2')
+    assert.equal(controls[20].hidden,true)
+    assert.equal(Math.round(parseFloat(controls[9].style.left)),portrait?240:320)
+    assert.equal(elements['#leftDead'].value,0)
+    assert.equal(elements['#slideFace'].checked,false)
+    for(const preset of ['standard','switch','xbox','ps','smash','kart','party','platform','arcade','slides']){
+      elements['#edit'].onclick()
+      elements['#preset'].value=preset
+      elements['#preset'].onchange()
+      elements['#cancel'].onclick()
+      assert.equal(storage[key],JSON.stringify(old))
+    }
+  }
+  const {elements}=openPad(false,false,false,storage)
+  elements['#edit'].onclick()
+  elements['#preset'].value='arcade'
+  elements['#preset'].onchange()
+  elements['#save'].onclick()
+  const next=openPad(false,false,false,storage)
+  assert.equal(next.controls[18].hidden,true)
+  next.elements['#edit'].onclick()
+  next.elements['#profile'].value='previous'
+  next.elements['#profile'].onchange()
+  assert.equal(next.controls[18].hidden,false)
+  next.elements['#save'].onclick()
+  const restored=JSON.parse(storage[key])
+  for(const [k,v] of Object.entries(old)){
+    if(k!=='landscape.2')assert.deepEqual(restored[k],v)
+    else for(const [i,control] of v.entries())
+      for(const prop of ['x','y','scale','hidden'])assert.equal(restored[k][i][prop],control[prop])
+  }
+})
+
+test('new layout saves retain the new tuning defaults on reload',()=>{
+  const {elements,storage}=openPad()
+  elements['#edit'].onclick()
+  elements['#save'].onclick()
+  const next=openPad(false,false,false,storage)
+  assert.equal(next.elements['#slideFace'].checked,true)
+  assert.equal(next.elements['#leftDead'].value,8)
+})
+
+test('original relaypad-1 exports import without template metadata and survive reload',async()=>{
+  const {elements,storage}=openPad()
+  const file={format:'relaypad-1',orientation:'landscape',controls:Array.from({length:21},(_,i)=>({
+    x:.55,y:.4,hidden:i===17,scale:135
+  }))}
+  elements['#edit'].onclick()
+  elements['#upload'].files=[{size:1800,text:async()=>JSON.stringify(file)}]
+  await elements['#upload'].onchange()
+  elements['#save'].onclick()
+  const next=openPad(false,false,false,storage)
+  assert.equal(next.controls[17].hidden,true)
+  assert.equal(Math.round(parseFloat(next.controls[9].style.left)),440)
+  assert.equal(next.elements['#size'].value,135)
 })

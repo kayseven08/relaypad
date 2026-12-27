@@ -1,6 +1,7 @@
 import {attachDSU} from './dsu-input.js'
-import {internet} from './internet.js'
-import {install,check} from './ryujinx.js'
+import {vault} from './vault.js'
+import {internet,validateWorker} from './internet.js'
+import {install,check,backups,restoreInputs} from './ryujinx.js'
 import {icon} from './icons.js'
 import http from 'node:http'
 import https from 'node:https'
@@ -66,12 +67,27 @@ function serve(req,res){
   const remote=network.remote
   if(admin || ((origin===remote||origin===alias) && network.permits(req.socket))){
     if(admin && req.method==='POST' && req.headers.origin===local){
+      const swap=/^\/swap\/([0-4])\/([0-4])$/.exec(req.url)
+      if(swap){
+        lobby.swap(Number(swap[1]),Number(swap[2]))
+        return res.end('ok')
+      }
+      const action=/^\/worker\/(read|save|forget)$/.exec(req.url)?.[1]
+      if(action){
+        const url=req.headers['x-worker'],key=req.headers['x-host-key']
+        if(action==='save'){
+          try{validateWorker(url,key)}catch(error){return res.writeHead(400).end(error.message)}
+        }
+        vault(action,action==='save'?{url,key}:null).then(record=>res.end(record?.url||''))
+          .catch(error=>res.writeHead(400).end(error.message))
+        return
+      }
       const source=/^\/dsu-input\/([0-4])\/([\d.]{7,15})\/(\d{1,5})\/([0-3])$/.exec(req.url)
       if(source){
         try{
           const slot=Number(source[1])
           if(relay.status(slot))throw Error('Stop sharing this player first.')
-          attachDSU(lobby,keyboard,network.describe().active,slot,source[2],Number(source[3]),Number(source[4]))
+          attachDSU(lobby,keyboard,network.describe().active,slot,source[2],Number(source[3]),Number(source[4]),createSocket,req.headers['x-retry']==='1')
           return res.end('ok')
         }catch(error){return res.writeHead(400).end(error.message)}
       }
@@ -81,8 +97,25 @@ function serve(req,res){
         if(share[2]==='stop'){relay.stop(slot);return res.end('ok')}
         if(network.offline)return res.writeHead(409).end('Turn off Offline mode and click Apply first.')
         try{
-          relay.open(slot,req.headers['x-worker']??'',req.headers['x-host-key']??'')
+          const url=req.headers['x-worker']??'',key=req.headers['x-host-key']??''
+          if(!key){
+            vault('read').then(record=>{
+              if(!record || record.url!==url)throw Error('Enter a host key or load the matching saved Worker.')
+              if(network.offline)throw Error('Offline mode enabled.')
+              relay.open(slot,url,record.key)
+              res.end('ok')
+            }).catch(error=>res.writeHead(400).end(error.message))
+            return
+          }
+          relay.open(slot,url,key)
           return res.end('ok')
+        }catch(error){return res.writeHead(400).end(error.message)}
+      }
+      const restore=/^\/ryujinx\/backups(?:\/(\d{13}))?$/.exec(req.url)
+      if(restore){
+        try{
+          if(!restore[1])return res.end(JSON.stringify(backups()))
+          return res.end('Restored input settings. Previous settings saved at '+restoreInputs(restore[1]))
         }catch(error){return res.writeHead(400).end(error.message)}
       }
       const ryujinx=/^\/ryujinx\/(check|install)\/([45])$/.exec(req.url)
@@ -121,7 +154,7 @@ function serve(req,res){
         return res.end(read(filename))
       }
     }
-    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|hollow|multi|ryujinx4?|hid)$/.test(req.url)){
+    if(admin && req.method==='POST' && req.headers.origin===local && /^\/output\/(off|generic|wasd|slides|arcade|hollow|multi|ryujinx4?|hid)$/.test(req.url)){
       keyboard.select(req.url.split('/').pop())
       return res.end('ok')
     }
@@ -143,7 +176,7 @@ function serve(req,res){
         return session?'Check invite':'Free'
       })
       res.setHeader('Content-Type','application/json')
-      return res.end(JSON.stringify({remote,slot,online,seats,token,qr:remote?qr:null,scanner:alias+'/scan/',
+      return res.end(JSON.stringify({remote,slot,online,seats,outputs:lobby.routes.map(r=>r.output),stats:players[slot].stats,invites:players.map((_,i)=>relay.status(i)?.link?.invite),token,qr:remote?qr:null,scanner:alias+'/scan/',
         dsuSource:players[slot].phone?.source,dsuError:players[slot].phone?null:players[slot].dsuError,internet:relay.status(slot),viaRelay:!!players[slot].phone?.internet,network:network.describe(),rtt:players[slot].rtt??null,
         age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:lobby.routes[slot].bridge.peers.size,state:lobby.routes[slot].pad.state?.toString('base64')}))
     }

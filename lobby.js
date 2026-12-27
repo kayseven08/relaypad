@@ -13,16 +13,52 @@ function pair(remote){
 export function createLobby(remote,bridge,keyboard,send,extra=[]){
   const routes=[{bridge,send},...extra].flatMap(({bridge,send})=>
     bridge.slots.map((pad,index)=>({bridge,send,index,pad})))
+  routes.forEach((route,index)=>route.output=index)
+  function routeInput(frame,slot){
+    const route=routes[slot]
+    if(!route.bridge.input(frame,route.index))return false
+    const p=players[slot],now=Date.now()
+    if(!p.stats)p.stats={start:now,n:0,hz:0,jitter:0,missing:0}
+    const stats=p.stats
+    if(stats.n && stats.gap!=null)stats.jitter+=(Math.abs(now-p.last-stats.gap)-stats.jitter)/16
+    if(stats.n)stats.gap=now-p.last
+    stats.n++
+    if(now-stats.start>=1000){
+      stats.hz=Math.round(1000*stats.n/(now-stats.start))
+      stats.start=now
+      stats.n=0
+    }
+    p.last=now
+    keyboard.input(frame,route.output)
+    return true
+  }
+  function swap(a,b){
+    if(a===b)return
+    const frames=[routes[a].pad.state,routes[b].pad.state]
+    for(const i of [a,b]){
+      const r=routes[i]
+      r.bridge.disconnect(r.index,r.send)
+      keyboard.input(null,r.output)
+    }
+    ;[routes[a],routes[b]]=[routes[b],routes[a]]
+    for(const [idx,i] of [a,b].entries()){
+      if(!frames[idx])continue
+      const r=routes[i]
+      r.bridge.input(frames[idx],r.index)
+      keyboard.input(frames[idx],r.output)
+    }
+  }
   const players=routes.map(()=>pair(remote))
   function reset(slot,renew=false){
     const player=players[slot]
     const old=player.phone
     player.phone=null
     player.rtt=null
+    player.stats=null
     const route=routes[slot]
     route.bridge.disconnect(route.index,route.send)
     old?.close()
-    keyboard.input(null,slot)
+    keyboard.input(null,route.output)
     if(renew)players[slot]=pair(remote)
   }
   function connect(ws){
@@ -44,20 +80,30 @@ export function createLobby(remote,bridge,keyboard,send,extra=[]){
       ws.on('close',()=>{if(players[slot].phone===ws)reset(slot)})
       ws.on('message',(frame,isBinary)=>{
         if(players[slot].phone!==ws)return
-        if(!isBinary||!routes[slot].bridge.input(frame,routes[slot].index))return ws.terminate()
-        player.last=Date.now()
-        keyboard.input(frame,slot)
+        if(!isBinary||!routeInput(frame,slot))return ws.terminate()
+
       })
       ws.send('ready:'+slot)
     })
   }
   function expire(now){
-    players.forEach((p,i)=>{if(!p.phone)return
-      const source=p.phone.source
-      if(now-p.last>(source&&!routes[i].pad.state?5000:750)){
+    players.forEach((p,i)=>{
+      if(!p.phone)return
+      const source=p.phone.source,r=routes[i],age=now-p.last
+      if(source&&p.phone.retry&&age>750&&age<30000){
+        if(r.pad.state){
+          r.bridge.disconnect(r.index,r.send)
+          keyboard.input(null,r.output)
+          p.stats=null
+          p.phone.restart()
+        }
+        return
+      }
+      if(age>(source&&!r.pad.state?5000:750)){
         reset(i)
         if(source)p.dsuError='No DSU input. Check phone settings and reconnect.'
-      }})
+      }
+    })
   }
   function measure(){
     for(const player of players){
@@ -71,5 +117,5 @@ export function createLobby(remote,bridge,keyboard,send,extra=[]){
     remote=address
     players.forEach((_,i)=>reset(i,true))
   }
-  return {players,routes,connect,reset,expire,measure,changeAddress}
+  return {players,routes,routeInput,swap,connect,reset,expire,measure,changeAddress}
 }
