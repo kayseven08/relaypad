@@ -26,6 +26,17 @@
 <article>
 <h2><span id="pairTitle">Pair Player 1</span></h2>
 <p>Scan on the same Wi-Fi, or create an internet invite below.</p>
+<details id="dsuInput">
+<summary>Connect DSUController app</summary>
+<p>Use the same Wi-Fi. Enter the phone address from DSUController settings. Leave the source slot at 0 for a single controller.</p>
+<form id="dsuForm">
+<label>Phone IP<input required id="dsuHost" placeholder="192.168.1.20" inputmode="decimal" pattern="[0-9.]{7,15}"></label>
+<label>UDP port<input required id="dsuPort" type="number" min="1" max="65535" value="26760"></label>
+<label>Source slot<select id="dsuIndex"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+<button id="dsuConnect">Connect</button>
+</form>
+<p id="dsuStatus" role="status"></p>
+</details>
 <details id="share">
 <summary>Play over the internet</summary>
 <p id="internetInfo">Create a separate invite on each player tab. Keep earlier invites open. Only invite people you trust. Keyboard presets affect the active Mac app.</p>

@@ -92,7 +92,20 @@ function manager(){
       (s.rtt==null?'Measuring':s.rtt+' ms round trip')+' · input '+s.age+' ms ago'
   }
   const tabs=Array.from($('#players').children)
+  let sourceError=''
+  $('#dsuForm').onsubmit=async e=>{
+    e.preventDefault()
+    const target=slot
+    sourceError=''
+    try{
+      const response=await fetch('/dsu-input/'+target+'/'+$('#dsuHost').value+'/'+Number($('#dsuPort').value)+'/'+$('#dsuIndex').value,{method:'POST'})
+      const message=await response.text()
+      if(target===slot&&!response.ok)sourceError=message
+    }catch{if(target===slot)sourceError='Could not reach manager.'}
+  }
   function choose(i){
+    sourceError=''
+    $('#dsuHost').value=''
     slot=i
     shareError=''
     $('#startShare').disabled=true
@@ -136,8 +149,11 @@ function manager(){
           tab.setAttribute('aria-label','Player '+(i+1)+' · '+s.seats[i])
         }
       })
+      $('#dsuConnect').disabled=!!(s.dsuSource||s.online[slot]||s.internet)
+      $('#dsuStatus').textContent=s.dsuSource?(s.state?'Receiving ':'Waiting for ')+s.dsuSource:sourceError||s.dsuError||''
+      if(s.dsuSource)$('#diagnostics').textContent='DSU · '+(s.state?'input '+s.age+' ms ago':'connecting…')
       const link=s.internet?.link
-      $('#startShare').disabled=shareBusy||s.network.offline||!!s.online[slot]||!!link||s.internet?.status==='Contacting relay…'
+      $('#startShare').disabled=shareBusy||!!s.dsuSource||s.network.offline||!!s.online[slot]||!!link||s.internet?.status==='Contacting relay…'
       $('#stopShare').hidden=!s.internet
       $('#startShare').textContent='Create invite for P'+(slot+1)
       $('#stopShare').textContent='Stop sharing P'+(slot+1)
@@ -146,17 +162,18 @@ function manager(){
       const four=s.mode==='ryujinx4'
       $('#ryu').hidden=!four && s.mode!=='ryujinx'
       $('#ryuInfo').textContent=four?'4P · Separate D-pad and both sticks for every player.':'5P · D-pad mirrors left stick. P5 has no right-stick movement.'
-      const identity=link?.invite||s.token
+      for(const selector of ['#copy','a','#share'])$(selector).hidden=!!s.dsuSource
+      const identity=s.dsuSource||link?.invite||s.token
       if(token!==identity){
         $('canvas').style.visibility='visible'
         $('#copy').disabled=!s.remote&&!link
-        $('canvas').hidden=!s.remote&&!link
+        $('canvas').hidden=!!s.dsuSource||(!s.remote&&!link)
         $('#noNetwork').hidden=!!s.remote||!!link
         const label=link?'Copy P'+(slot+1)+' internet invite':'Copy pairing link'
         $('#copy').textContent=label
         token=identity
         $('a').href=location.origin+'/#'+s.token
-        $('#address').textContent=link?'Internet invite · P'+(slot+1):s.remote||'Local testing only'
+        $('#address').textContent=s.dsuSource?'DSU · '+s.dsuSource:link?'Internet invite · P'+(slot+1):s.remote||'Local testing only'
         const url=link?.invite||s.remote+'/#'+s.token
         $('#copy').onclick=async()=>{
           try{await navigator.clipboard.writeText(url);$('#copy').textContent='Copied'}
@@ -226,14 +243,29 @@ function pressFeedback(){
     button.disabled=true
     return ()=>{}
   }
+  const switches=[]
   function tap(){
     if(!level)return
     try{
-      if(vibrates)window.navigator.vibrate(level===1?12:30)
-      else toggle.click()
+      if(vibrates){
+        if(window.navigator.vibrate(level===1?12:30)===false)button.textContent='Vibration blocked'
+        else label()
+      }
     }catch{} // Denied feedback must never interrupt gameplay.
   }
-  function label(){button.textContent='Haptics '+levels[level]}
+  function label(){
+    button.textContent=(switchTap?'Tap feedback ':'Haptics ')+levels[level]
+    for(const input of switches)input.disabled=!level
+  }
+  // Safari needs the user's actual tap on a native switch.
+  if(switchTap)tap.mount=(el,name)=>{
+    const input=toggle.firstElementChild.cloneNode()
+    input.className='tapSwitch'
+    input.setAttribute('aria-label',name)
+    input.disabled=!level
+    switches.push(input)
+    el.append(input)
+  }
   label()
   button.onclick=()=>{
     level=(level+1)%levels.length
@@ -369,7 +401,8 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
   const surface=$('#surface')
   // Pointer events drive play. Cancel native gestures only on the playfield,
   // without suppressing the second press or clicks on the editor and toolbar.
-  const blockGesture=e=>{if(e.cancelable)e.preventDefault()}
+  const directTap=e=>e.target?.className==='tapSwitch'&&!layout.editing
+  const blockGesture=e=>{if(e.cancelable&&!directTap(e))e.preventDefault()}
   for(const type of ['touchstart','touchend','dblclick','gesturestart']){
     surface.addEventListener(type,blockGesture,{passive:false})
   }
@@ -396,8 +429,9 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
     el.dataset.control=i
     el.className=i===20?'touch':i>=18?'stick':i>=8&&i<12?'round':''
     if(el.className==='stick')el.append(document.createElement('div'))
+    tap.mount?.(el,label||'Control '+i)
     el.onpointerdown=e=>{
-      e.preventDefault()
+      if(!directTap(e))e.preventDefault()
       if(layout.start(e,i,el))return
       if(pointers.has(e.pointerId))return
       const held=Array.from(pointers.values()).some(p=>p.i===i)
@@ -409,7 +443,7 @@ function controller(endpoint=location.origin,token=location.hash.slice(1).split(
         b[j]=1
         b[j+1]=++touchId
       }else if(i<18)button(i,true)
-      try{el.setPointerCapture(e.pointerId)}catch{}
+      try{(directTap(e)?e.target:el).setPointerCapture(e.pointerId)}catch{}
       pointers.set(e.pointerId,{i,j,el,directions:i<4?[i]:[]})
       if(i>=18)move(e)
       send()

@@ -135,13 +135,22 @@ Open **Network settings** in the manager to check the connection.
 
 Offline mode accepts phones on the selected local subnet and disables connections from a separate hosted website. Standard mode allows routed clients and a configured HTTPS website. Both modes keep manager controls on the Mac. The desktop app uses unencrypted HTTP, so use a private network and keep pairing links private.
 
+## Connect the DSUController phone app
+
+1. Join the Mac and phone to the same trusted Wi-Fi network. Allow local network access on both devices. Internet access is optional.
+2. Open [DSUController](https://github.com/breeze2/dsu-controller-guides) on the phone and find the server IPv4 address and UDP port in its settings. Keep the controller open.
+3. Pick a free player in the Mac manager and expand **Connect DSUController app**. Enter the phone IP and port. Use source slot 0 unless the app reports another slot. Click **Connect**.
+4. Check for **Receiving** and press a button to verify the manager preview. Choose a keyboard preset for Ryujinx or use the usual localhost DSU outputs. Use **Disconnect** to free the player.
+
+Each phone can use slot 0 on its own IP. Repeat for other players or mix with web controllers. A source belongs to one player at a time. The manager subscribes directly over UDP on the selected subnet. Cloudflare invites only carry web controller input. If no packets arrive within five seconds, check the address, source slot and Wi-Fi client isolation. After input starts, 750 ms of silence releases held controls and ends the connection.
+
 ## Haptics and holds
 
 Rapid taps on the playfield send separate presses without requesting browser zoom. Touches just outside a button can activate the closest visible button within 10 CSS pixels. Layout editing uses exact positions.
 
 Tap **Haptics** to cycle Light, Firm and Off on browsers with the Vibration API. A button press, a new D-pad direction, or first contact with either stick or the touchpad produces a short pulse. Lift and tap again for another click. Holding a button keeps its input active without buzzing repeatedly. Edit mode stays silent. Feedback preferences are stored locally per browser origin.
 
-On touch devices exposing Safari’s switch control, Relaypad attempts a single system tick with On and Off settings. Browser and device settings can suppress it. **Visual only** means the browser exposes neither method. This is local input feedback. The game does not send rumble through these presets.
+In Safari, **Tap feedback On** lets each control receive a direct tap through a native switch. A system tick may occur on release. Slides and long holds may be silent. Browser and device settings can suppress it. **Visual only** means the browser exposes neither method. This is local input feedback. The game does not send rumble through these presets.
 
 Keep a finger on a face or shoulder button to hold it while another finger moves a stick or presses another button. Sliding outside a face button keeps it held until the last finger lifts. D-pad sliding intentionally changes direction. Interrupted touches, lost capture, page blur and disconnections release controls.
 

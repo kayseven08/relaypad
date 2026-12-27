@@ -1,3 +1,4 @@
+import {attachDSU} from './dsu-input.js'
 import {internet} from './internet.js'
 import {install,check} from './ryujinx.js'
 import {icon} from './icons.js'
@@ -65,6 +66,15 @@ function serve(req,res){
   const remote=network.remote
   if(admin || ((origin===remote||origin===alias) && network.permits(req.socket))){
     if(admin && req.method==='POST' && req.headers.origin===local){
+      const source=/^\/dsu-input\/([0-4])\/([\d.]{7,15})\/(\d{1,5})\/([0-3])$/.exec(req.url)
+      if(source){
+        try{
+          const slot=Number(source[1])
+          if(relay.status(slot))throw Error('Stop sharing this player first.')
+          attachDSU(lobby,keyboard,network.describe().active,slot,source[2],Number(source[3]),Number(source[4]))
+          return res.end('ok')
+        }catch(error){return res.writeHead(400).end(error.message)}
+      }
       const share=/^\/internet\/([0-4])\/(start|stop)$/.exec(req.url)
       if(share){
         const slot=Number(share[1])
@@ -124,8 +134,9 @@ function serve(req,res){
     const slot=Number(match?.[2]??0)
     if(admin && match?.[1]==='status'){
       const {token,qr}=players[slot]
-      const online=players.map(p=>!!p.phone)
+      const online=players.map((p,i)=>p.phone?.source?!!lobby.routes[i].pad.state:!!p.phone)
       const seats=players.map((player,i)=>{
+        if(player.phone?.source)return 'DSU'
         if(player.phone)return player.phone.internet?'Online':'Local'
         const session=relay.status(i)
         if(session?.link)return 'Invited'
@@ -133,7 +144,7 @@ function serve(req,res){
       })
       res.setHeader('Content-Type','application/json')
       return res.end(JSON.stringify({remote,slot,online,seats,token,qr:remote?qr:null,scanner:alias+'/scan/',
-        internet:relay.status(slot),viaRelay:!!players[slot].phone?.internet,network:network.describe(),rtt:players[slot].rtt??null,
+        dsuSource:players[slot].phone?.source,dsuError:players[slot].phone?null:players[slot].dsuError,internet:relay.status(slot),viaRelay:!!players[slot].phone?.internet,network:network.describe(),rtt:players[slot].rtt??null,
         age:online[slot]?Math.max(0,Date.now()-players[slot].last):null,mode:keyboard.mode,output:keyboard.status,clients:lobby.routes[slot].bridge.peers.size,state:lobby.routes[slot].pad.state?.toString('base64')}))
     }
     if(admin && match?.[1]==='reset' && req.method==='POST' && req.headers.origin===local){

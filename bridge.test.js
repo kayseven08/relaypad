@@ -22,7 +22,7 @@ test('discovery, version and invalid requests',()=>{
   assert.equal(bridge.input(Buffer.alloc(55)),false)
   assert.equal(bridge.input(Buffer.alloc(56,255)),false)
 })
-function openPad(hosted=false){
+function openPad(hosted=false,safari=false){
   const bridge=new Bridge()
   let socket,flush,events={},sent
   function element(){
@@ -34,6 +34,10 @@ function openPad(hosted=false){
   const document={createElement:element,querySelector:s=>elements[s]??=element()}
   const pulses=[]
   const window={DeviceMotionEvent:{},navigator:{vibrate:ms=>pulses.push(ms)}}
+  if(safari){
+    window.navigator={maxTouchPoints:5}
+    elements['#feedbackSwitch']={firstElementChild:{switch:true,cloneNode:()=>({...element(),setAttribute(){}})}}
+  }
   if(hosted)window.relaypadManager=new URL('https://192.168.0.5:8080/#'+'a'.repeat(32))
   const storage={}
   runInNewContext(readFileSync('public/layout.js','utf8')+'\n'+readFileSync('public/app.js','utf8'),{
@@ -263,4 +267,60 @@ test('each control clicks once on contact and again after release',()=>{
       assert.equal(pulses.length,2*i+n+1)
     }
   }
+})
+
+import {attachDSU} from './dsu-input.js'
+import {createLobby} from './lobby.js'
+import {EventEmitter} from 'node:events'
+
+test('DSU phone subscription maps slot 2 to P2, checks packets and releases on timeout',t=>{
+  const source=new Bridge(),output=new Bridge(),inputs=[]
+  const keyboard={input:(frame,i)=>inputs.push([frame,i])}
+  const lobby=createLobby('http://localhost',output,keyboard,()=>{})
+  const active={address:'192.168.1.3',netmask:'255.255.255.0'}
+  const socket=Object.assign(new EventEmitter(),{
+    bind(port,addr,ready){assert.equal(addr,active.address);ready()},
+    connect(port,host,ready){assert.equal(port,26760);assert.equal(host,'192.168.1.4');ready()},
+    send(msg){source.request(msg,12345,()=>{})},close(){this.closed=true}
+  })
+  const attach=host=>attachDSU(lobby,keyboard,active,1,host,26760,2,()=>socket)
+  assert.throws(()=>attach('192.168.2.1'))
+  t.after(()=>lobby.reset(1))
+  attach('192.168.1.4')
+  assert.throws(()=>attach('192.168.1.4'))
+  assert.ok(source.peers.get(12345)[2])
+  const frame=Buffer.alloc(56)
+  frame[1]=64
+  frame[20]=1
+  frame.writeFloatLE(1.25,48)
+  source.input(frame,2)
+  source.input(frame,1)
+  const emit=msg=>socket.emit('message',msg)
+  emit(source.report(1,source.slots[1]))
+  const bad=source.report(2,source.slots[2])
+  bad[36]^=1
+  emit(bad)
+  assert.equal(inputs.length,0)
+  source.tick(msg=>{emit(msg);emit(msg)})
+  assert.deepEqual(inputs,[[frame,1]])
+  assert.deepEqual(output.slots[1].state,frame)
+  lobby.expire(Date.now()+800)
+  assert.equal(socket.closed,true)
+  assert.equal(output.slots[1].state,null)
+  assert.deepEqual(inputs.at(-1),[null,1])
+})
+
+test('Safari lets the native switch receive taps while tracking game input',()=>{
+  const {controls,elements,events,bridge}=openPad(false,true)
+  const target=controls[9].children[0]
+  assert.equal(target.className,'tapSwitch')
+  const e={target,pointerId:5,cancelable:true,preventDefault(){assert.fail('native tap blocked')}}
+  events.touchstart.fn(e)
+  controls[9].onpointerdown(e)
+  assert.equal(bridge.slots[0].state[1],64)
+  events.touchend.fn(e)
+  events.pointerup(e)
+  assert.equal(bridge.slots[0].state[1],0)
+  elements['#haptics'].onclick()
+  assert.ok(target.disabled)
 })

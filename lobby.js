@@ -52,7 +52,12 @@ export function createLobby(remote,bridge,keyboard,send,extra=[]){
     })
   }
   function expire(now){
-    players.forEach((p,i)=>{if(p.phone && now-p.last>750)reset(i)})
+    players.forEach((p,i)=>{if(!p.phone)return
+      const source=p.phone.source
+      if(now-p.last>(source&&!routes[i].pad.state?5000:750)){
+        reset(i)
+        if(source)p.dsuError='No DSU input. Check phone settings and reconnect.'
+      }})
   }
   function measure(){
     for(const player of players){
